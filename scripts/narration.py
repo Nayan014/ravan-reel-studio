@@ -9,7 +9,11 @@ from pathlib import Path
 
 from video_workflow import STUDIO, digest, probe, read_json, run, runtime, write_json
 
-WORKER = STUDIO / "skills/natural-narration/scripts/read_line.py"
+from skills_mount import skill_dir
+
+
+def worker():
+    return skill_dir("natural-narration", STUDIO) / "scripts/read_line.py"
 
 
 def source_is_silent(path, clip):
@@ -96,7 +100,7 @@ def audition(rw, slug, scene, line=None, delivery_file=None, confirmed_silent=Fa
     with tempfile.TemporaryDirectory(dir=target) as work:
         staging = Path(work)
         write_json(staging / "delivery.json", readings)
-        run([python, WORKER, staging])
+        run([python, worker(), staging])
         timings = read_json(staging / "timings.json")
         ident = uuid.uuid4().hex
         takes = {key: {"file": f"working/narration/{ident}/{key}.wav", "voice": readings[key]["voice"], "sha256": digest(staging / f"{key}.wav"),

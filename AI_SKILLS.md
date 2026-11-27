@@ -14,6 +14,10 @@ This repository is connected to the **Centralized AI Brain** (`../ai-brain`). Al
 
 It runs from `npm start`, `npm run dashboard` (via `scripts/ai-brain.mjs`) and a Claude Code `SessionStart` hook. The mounted folders are git-ignored, never committed. Force it any time: `python3 scripts/ai_brain.py --pull`.
 
+The studio runtime reads skills from the mount, never from a committed copy: `scripts/skills_mount.py` and `scripts/skills-mount.mjs` resolve `.agents/skills/<name>`. Guided edits, reel plans and the dashboard load both effect catalogues from `.agents/skills/effects`, so a Techno Ravan effect registered in the brain is available here after the next mount. The effects `.venv` and model caches live in the brain's effects package, next to `setup.sh` (git-ignored there). If the mount is missing, the scripts stop with `Run: python3 scripts/ai_brain.py` and the dashboard shows no effects until it is mounted.
+
+Only `skills/safe-area` is still committed here: it is studio-specific and not yet in the brain.
+
 ## 2. Active Skills in this Repository
 
 ### Global Skills (Shared Across All Workspace Repos)
@@ -24,17 +28,16 @@ It runs from `npm start`, `npm run dashboard` (via `scripts/ai-brain.mjs`) and a
 - **`captions`**: Platform-optimized social posting copy (Instagram, YouTube, TikTok, LinkedIn) without em dashes.
 - **`cover-image`**: High-CTR portrait covers and landscape thumbnails in the Techno Ravan style standard.
 - **`sound-design`**: Sound effect timing, risers, swooshes, and audio mix balancing.
-- **`baoyu-cover-image`**: Multi-aspect ratio editorial & infographic covers across 11 palettes.
 - **`connected-educational-triad`**: 7-step automated pipeline connecting Short ➔ Masterclass ➔ Quiz ➔ Masterclass.
 
 ### Project-Scoped Skills (Studio & Workflows)
-- **`effects`**: Computer vision and effects pipeline (depth estimation, selfie segmentation, glow shaders, text layers).
+- **`effects`**: Computer vision and effects pipeline (depth estimation, selfie segmentation, glow shaders, text layers). One library, two collections: the Vibha pack (`references/catalogue.json`) and our Techno Ravan `ravan-*` effects (`references/custom-catalogue.json`, TR ids, one file each in `scripts/ravan/`).
 - **`wf-reel-plan`**: End-to-end workflow for designing, pacing, and structuring portrait reels.
 - **`studio-lighting`**: Synthetic 3-point studio lighting simulation and color grading.
 - **`studio-wall-lights`**: Studio background lighting, neon wall washes, and accents.
 - **`natural-narration`**: Audio cadence and speech timing refinement.
 - **`video-edit`**: Core video editing assembly and cut automation.
-- **`wf` / `wf-auto-ai` / `wf-effects` / `wf-gallery` / `wf-nafay` / `wf-resume` / `wf-video` / `wf-video-plan`**: Domain-specific workflow orchestrators.
+- **`wf` / `wf-effects` / `wf-gallery` / `wf-nafay` / `wf-resume` / `wf-video` / `wf-video-plan`**: Domain-specific workflow orchestrators.
 - **`india-map`**: Animated map overlay graphics.
 - **`effect-tailor`**: Visual shader parameter fine-tuning.
 

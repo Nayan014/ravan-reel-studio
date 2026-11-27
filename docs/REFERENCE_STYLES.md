@@ -30,7 +30,7 @@ scripts/reference_styles.py use --kind reels --project my-reel --file "Reference
 scripts/reference_styles.py use --kind videos --project my-video --none
 ```
 
-The full profile format and production instructions are in `skills/wf-reel-plan/references/reference-style.md`. The creator can leave normal script, scene or frame feedback when a proposed treatment needs revision.
+The full profile format and production instructions are in `.agents/skills/wf-reel-plan/references/reference-style.md`. The creator can leave normal script, scene or frame feedback when a proposed treatment needs revision.
 
 ## Publication and deferred testing
 

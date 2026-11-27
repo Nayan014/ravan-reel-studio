@@ -44,7 +44,7 @@ Each scene or meaningful visual beat needs these columns:
 - Recommend a coordinated sequence with varied placement and motion. Avoid repeating behind-the-head text for every idea. A simple cut or an effect-free moment is valid.
 - Always include catalogue numbers beside Vibha effect names. Clearly distinguish alternatives from effects intended to run together.
 - All suggested effects and graphics remain pending the creator's final selection. Script acceptance does not approve effects, graphics or a final render.
-- State real tool readiness accurately. The combined workflow bundles Techno Reel locally under `tools/techno-reel`, invoked through `skills/wf-reel-plan/references/production.md`. The original sibling project remains separate. Re-check the helper doctor and renderer test status before claiming readiness.
+- State real tool readiness accurately. The combined workflow bundles Techno Reel locally under `tools/techno-reel`, invoked through `.agents/skills/wf-reel-plan/references/production.md`. The original sibling project remains separate. Re-check the helper doctor and renderer test status before claiming readiness.
 - Follow the existing workflow for actual preview frames and explicit approval before rendering the full video.
 
 ## Project-specific choices

@@ -1,6 +1,6 @@
 # Local effect options used in the introduction reel
 
-These additions live in `skills/effects/scripts/fx.py`; the upstream defaults remain available. Captions, transitions, music and final assembly belong to Hyperframes.
+These additions live in `.agents/skills/effects/scripts/fx.py`; the upstream defaults remain available. Captions, transitions, music and final assembly belong to Hyperframes.
 
 | Effect | Extra options | Purpose |
 | --- | --- | --- |

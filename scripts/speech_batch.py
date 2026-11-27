@@ -47,7 +47,8 @@ def transcribe_jobs(jobs,language='en',model=None,worker=None):
 if __name__=='__main__':
     import sys
     from video_workflow import STUDIO
-    os.environ.setdefault('HF_HOME',str(STUDIO/'skills/effects/.cache/huggingface'))
+    from skills_mount import effects_runtime
+    os.environ.setdefault('HF_HOME',str(effects_runtime(STUDIO)/'.cache/huggingface'))
     manifest=json.loads(Path(sys.argv[1]).read_text())
     rows=transcribe_jobs(manifest['jobs'],manifest.get('language','en'),manifest.get('model'))
     print(json.dumps({'takes':[{'source':r['source'],'cache':r['cache'],'cached':r['cached'],'words':len(r['words']),

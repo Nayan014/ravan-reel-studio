@@ -84,13 +84,11 @@ The studio's review dashboard (`:4173`) automatically includes the **Universal A
 > **Starting with an idea?** Send `/wf-reel-plan` or `/wf-video-plan` and choose **I have an idea** or **Suggest ideas**. Approve the script, record your takes, and continue in the same session. Choose **Resume a project** to pick up saved work.
 
 <details>
-<summary><strong>See a frame review and three sample effects</strong></summary>
+<summary><strong>See a frame review and sample effects</strong></summary>
 
 ![Review page with feedback fields beneath individual preview frames](docs/images/review.jpg)
 
-| Orbit | Spotlight | Glass widgets |
-| :---: | :---: | :---: |
-| <img src="skills/effects/assets/reference-previews/orbit.jpg" width="170" alt="Orbit reference"> | <img src="skills/effects/assets/reference-previews/spotlight.jpg" width="170" alt="Spotlight reference"> | <img src="skills/effects/assets/reference-previews/glass-widgets.jpg" width="170" alt="Glass widgets reference"> |
+![Dummy reference samples for the first effects in the catalogue](docs/effect-gallery/effects-1.jpg)
 
 [Browse the illustrated effects guide](docs/Video_Effects_Visual_Guide.pdf)
 

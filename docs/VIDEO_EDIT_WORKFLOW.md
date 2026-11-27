@@ -31,4 +31,4 @@ The helper lists at most three immediate files in `inputs/`, newest arrivals fir
 
 The helper extracts frames, audio and optional word timings. Your agent interprets them and supplies recommendations. First time transcription may need a download; if speech cannot be analyzed, the agent should say so and ask for the key message. Original media remains intact.
 
-The command works inside an agent conversation, not as a standalone AI service. For terminal helpers, run `skills/effects/.venv/bin/python scripts/video_workflow.py --help` from the studio folder. An agent handles the conversation between those stages.
+The command works inside an agent conversation, not as a standalone AI service. For terminal helpers, run `.agents/skills/effects/.venv/bin/python scripts/video_workflow.py --help` from the studio folder. An agent handles the conversation between those stages.

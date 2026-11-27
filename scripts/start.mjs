@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createDashboard,workspaceId} from './dashboard.mjs';
 import {installDemo} from './install-demo.mjs';
 import {connectAiBrain} from './ai-brain.mjs';
+import {effectsDir,MISSING_EFFECTS} from './skills-mount.mjs';
 
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
 export function supportedNode(version){
@@ -60,20 +61,24 @@ function findPython(env,platform,venv){
  return options.find(([cmd,args])=>probe(cmd,[...args,...check],env));
 }
 
-function setupEnvironment(root){
+function setupEnvironment(root,effects){
  const env={...process.env};
  const extra=process.platform==='win32'?[env.LOCALAPPDATA&&join(env.LOCALAPPDATA,'Microsoft/WinGet/Links'),env.LOCALAPPDATA&&join(env.LOCALAPPDATA,'Programs/Python/Python313')]:['/opt/homebrew/bin','/usr/local/bin','/opt/homebrew/opt/python@3.13/bin','/usr/local/opt/python@3.13/bin'];
  // Keep the running Node ahead of global versions; PATH changes are process-local.
  env.PATH=[dirname(process.execPath),...extra.filter(Boolean),env.PATH||''].join(delimiter);
- env.PIP_CACHE_DIR=join(root,'skills/effects/.cache/pip');env.MPLCONFIGDIR=join(root,'skills/effects/.cache/matplotlib');
- env.HF_HOME ||= join(root,'skills/effects/.cache/huggingface');env.HF_HUB_DISABLE_TELEMETRY='1';
+ env.PIP_CACHE_DIR=join(effects,'.cache/pip');env.MPLCONFIGDIR=join(effects,'.cache/matplotlib');
+ env.HF_HOME ||= join(effects,'.cache/huggingface');env.HF_HUB_DISABLE_TELEMETRY='1';
  return env;
 }
 
 export async function prepareWorkspace(root=ROOT,{log=console.log}={}){
- root=realpathSync(root);const env=setupEnvironment(root),platform=process.platform;
- const effects=join(root,'skills/effects'),hf=join(root,'tools/hyperframes'),venv=join(effects,'.venv',platform==='win32'?'Scripts/python.exe':'bin/python');
- for(const name of ['.cache/start/hyperframes.sha256','skills/effects/.venv','skills/effects/.cache','tools/hyperframes/node_modules','tools/hyperframes/.cache'])safeDirectory(root,join(root,name));
+ root=realpathSync(root);
+ // The effects package comes from the AI Brain (mounted by connectAiBrain); its .venv and caches live there.
+ const effects=effectsDir(root);if(!effects)throw Error(MISSING_EFFECTS);
+ const env=setupEnvironment(root,effects),platform=process.platform;
+ const hf=join(root,'tools/hyperframes'),venv=join(effects,'.venv',platform==='win32'?'Scripts/python.exe':'bin/python');
+ for(const name of ['.cache/start/hyperframes.sha256','tools/hyperframes/node_modules','tools/hyperframes/.cache'])safeDirectory(root,join(root,name));
+ for(const name of ['.venv','.cache'])safeDirectory(effects,join(effects,name));
  let python=findPython(env,platform,venv);
  const missing={python:!python,ffmpeg:!probe('ffmpeg',['-version'],env)||!probe('ffprobe',['-version'],env)};
  log('[1/5] Checking Python and ffmpeg…');

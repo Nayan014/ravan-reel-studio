@@ -13,13 +13,13 @@ npm run test:dashboard
 After effects/reel setup, run the Python suite:
 
 ```bash
-skills/effects/.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+.agents/skills/effects/.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 ```
 
 Local-browser integration tests use synthetic media, ffmpeg and the pinned Hyperframes runtime. They include actual encoded 4K/60, 4K/30, 1080p/60, fractional rates, rotation, crop, audio synchronization and effect-cache reuse:
 
 ```bash
-REEL_INTEGRATION=1 skills/effects/.venv/bin/python -m unittest discover -s tests -p test_reel_pipeline_integration.py
+REEL_INTEGRATION=1 .agents/skills/effects/.venv/bin/python -m unittest discover -s tests -p test_reel_pipeline_integration.py
 ```
 
 Integration fixtures are short technical checks, not laptop-performance benchmarks. The shared effects environment must exist. Some legacy compatibility checks also need the optional Remotion dependencies. Windows/Linux results should be labelled unverified until run on those platforms.

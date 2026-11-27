@@ -7,7 +7,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { basename, dirname, extname, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listProjects, mediaPath, mediaTypes, setUploaded, uploadPlatforms, cleanStudio } from './dashboard-library.mjs';
+import { listProjects, mediaPath, mediaTypes, mediaUrl, effectPreviewMedia, setUploaded, uploadPlatforms, cleanStudio } from './dashboard-library.mjs';
+import { effectsDir, effectsPython, MISSING_EFFECTS } from './skills-mount.mjs';
 import { readReview, submitReview, suggestedReview, reviewDocument, prepareReview, selectLighting } from './review-store.mjs';
 import { audioCatalogue,libraryAudio,selectAudio,settingsAudioOptions,voicePreviewFile } from './audio-library.mjs';
 import { studioProject, openNativeStudio } from './native-studio.mjs';
@@ -55,41 +56,38 @@ export function defaultSettings() {
   };
 }
 
-export function getEffectsCatalogue() {
-  const catPath = join(studioRoot, 'skills/effects/references/catalogue.json');
-  const customPath = join(studioRoot, 'skills/effects/references/custom-catalogue.json');
+let warnedMissingEffects = false;
+
+// Both effect collections come from the effects package mounted from the AI Brain: the Vibha pack
+// (catalogue.json) and Techno Ravan effects (custom-catalogue.json, TR ids). Empty while unmounted.
+export function getEffectsCatalogue(root = studioRoot) {
+  const dir = effectsDir(root);
+  if (!dir) {
+    if (!warnedMissingEffects) { console.warn(MISSING_EFFECTS); warnedMissingEffects = true; }
+    return [];
+  }
+  const collections = [
+    ['catalogue.json', 'Vibha Effects', 'Vibha'],
+    ['custom-catalogue.json', 'Techno Ravan Effects', 'Techno Ravan']
+  ];
   const effects = [];
-  try {
-    const list = JSON.parse(readFileSync(catPath, 'utf8'));
-    for (const e of list) {
-      effects.push({
-        id: String(e.id),
-        name: e.name,
-        desc: e.desc,
-        use: e.use,
-        category: e.category || 'Vibha Effects',
-        author: e.author || 'Vibha',
-        subtitle: e.subtitle || e.use || '',
-        previewUrl: `/media/skills/effects/${e.preview}`
-      });
-    }
-  } catch {}
-  if (existsSync(customPath)) {
+  for (const [file, category, author] of collections) {
+    const path = join(dir, 'references', file);
+    if (!existsSync(path)) continue;
     try {
-      const customList = JSON.parse(readFileSync(customPath, 'utf8'));
-      for (const e of customList) {
+      for (const e of JSON.parse(readFileSync(path, 'utf8'))) {
         effects.push({
           id: String(e.id),
           name: e.name,
           desc: e.desc,
           use: e.use,
-          category: e.category || 'Techno Ravan Effects',
-          author: e.author || 'Techno Ravan',
+          category: e.category || category,
+          author: e.author || author,
           subtitle: e.subtitle || e.use || '',
-          previewUrl: e.preview ? `/media/skills/effects/${e.preview}` : ''
+          previewUrl: e.preview ? mediaUrl(effectPreviewMedia(e.preview)) : ''
         });
       }
-    } catch {}
+    } catch (error) { console.warn(`Skipping unreadable effects ${file}: ${error.message}`); }
   }
   return effects;
 }
@@ -100,8 +98,8 @@ export async function selectEffect(root, kind, id, value) {
   const plan = JSON.parse(readFileSync(planPath, 'utf8'));
   const shot = plan.shots?.find(s => String(s.id) === String(value.scene));
   if (!shot) throw new Error('Scene not found');
-  const catalogue = getEffectsCatalogue();
-  const venvPython = join(studioRoot, 'skills/effects/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const catalogue = getEffectsCatalogue(root);
+  const venvPython = effectsPython(studioRoot);
   const python = existsSync(venvPython) ? venvPython : (process.env.PYTHON || 'python3');
 
   if (value.effectId && value.effectId !== 'none') {
@@ -196,7 +194,7 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
         const [, kind, id, action] = reviewMatch;
         const sendJson = (status, data) => { res.setHeader('Content-Type', 'application/json'); finish(status, JSON.stringify(data)); };
         if (['GET', 'HEAD'].includes(req.method) && !action) {
-          try { sendJson(200, { ...readReview(root, kind, id), catalogue: audioCatalogue(), effectsCatalogue: getEffectsCatalogue(), studioAvailable: Boolean(studioProject(root, kind, id)) }); }
+          try { sendJson(200, { ...readReview(root, kind, id), catalogue: audioCatalogue(), effectsCatalogue: getEffectsCatalogue(root), studioAvailable: Boolean(studioProject(root, kind, id)) }); }
           catch (error) { sendJson(error.status || 404, { error: error.message }); }
           return;
         }
@@ -232,7 +230,7 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
                         plan.visual_selection = plan.shots?.map(s => `Scene ${s.id}: ${s.vibha?.effects?.[0]?.name || 'none'}`).join('; ') || 'Approved plan and visual choices';
                         writeFileSync(planPath, JSON.stringify(plan, null, 2) + '\n');
                       }
-                      const venvPython = join(studioRoot, 'skills/effects/.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+                      const venvPython = effectsPython(studioRoot);
                       const python = existsSync(venvPython) ? venvPython : (process.env.PYTHON || 'python3');
                       execFile(python, ['scripts/reel_workflow.py', 'preview', '--kind', kind, '--project', id], { cwd: studioRoot }, (err, stdout) => {
                         if (err) {

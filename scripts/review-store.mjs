@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, openSync, readSync, closeSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {fileURLToPath} from 'node:url';
-import { mediaPath, mediaUrl, listProjects, validId } from './dashboard-library.mjs';
+import { mediaPath, mediaUrl, listProjects, validId, effectPreviewMedia } from './dashboard-library.mjs';
+import { skillDir } from './skills-mount.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 function hashFile(path) {
@@ -24,7 +25,7 @@ function lightingPanel(root, base, plan) {
     options: lightingOptions.map(option => {
       const filename = 'lighting-' + option.id + '.jpg';
       const local = base + '/assets/' + filename;
-      const path = existsSync(join(root, local)) ? local : 'skills/effects/assets/reference-previews/' + filename;
+      const path = existsSync(join(root, local)) ? local : effectPreviewMedia('assets/reference-previews/' + filename);
       return {...option, image: mediaUrl(path)};
     })
   };
@@ -126,7 +127,7 @@ function context(root, kind, id, stage, document) {
       const selected=plan.nafay?.style;
       if(!/^[a-z-]+$/.test(selected||''))throw new ReviewError('Invalid Nafay style.');
       for(const name of ['engine','scripts','assets/fonts',`styles/${selected}`])trackTree(join(bundled,'tools/nafay-video-editor',name));
-      for(const name of ['scripts/nafay_workflow.py','scripts/media_profile.py','assets/styles/nafay.json','skills/effects/requirements-nafay.txt','skills/effects/requirements-reel.txt'])trackFile(join(bundled,name));
+      for(const name of ['scripts/nafay_workflow.py','scripts/media_profile.py','assets/styles/nafay.json','.agents/skills/effects/requirements-nafay.txt','.agents/skills/effects/requirements-reel.txt'])trackFile(join(bundled,name));
     }
     if(plan?.renderer==='hyperframes'){
       const track=path=>{
@@ -146,7 +147,7 @@ function context(root, kind, id, stage, document) {
         for(const name of ['scripts/reel_workflow.py','scripts/reel_pipeline.py','scripts/media_profile.py','scripts/audio_library.py','scripts/narration.py','assets/audio/catalogue.json']){
           const path=join(bundled,name);files.push([`engine:${name}`,hash(readFileSync(path))]);
         }
-        for(const name of ['scripts','fonts','models'])track(join(bundled,'skills/effects',name));
+        for(const name of ['scripts','fonts','models'])track(join(skillDir(bundled,'effects'),name));
         const catalogue=JSON.parse(readFileSync(join(bundled,'assets/audio/catalogue.json'),'utf8')).entries;
         for(const ident of [plan.audio?.music,...(plan.audio?.sfx||[]).map(c=>c.sound)].filter(Boolean)){
           const item=catalogue.find(t=>t.id===ident);

@@ -34,10 +34,10 @@ Projects live at `outputs/reels/SLUG/`: `plan.json`, `review.html`, copied origi
 Use the effects environment's Python to run `scripts/reel_workflow.py`:
 
 ```bash
-skills/effects/.venv/bin/python scripts/reel_workflow.py doctor
-skills/effects/.venv/bin/python scripts/reel_workflow.py init --project SLUG --folder /absolute/studio/inputs/TAKES --title TITLE
-skills/effects/.venv/bin/python scripts/reel_workflow.py quality --project SLUG
-skills/effects/.venv/bin/python scripts/reel_workflow.py profile --project SLUG --width 2160 --height 3840 --fps 60000/1001
+.agents/skills/effects/.venv/bin/python scripts/reel_workflow.py doctor
+.agents/skills/effects/.venv/bin/python scripts/reel_workflow.py init --project SLUG --folder /absolute/studio/inputs/TAKES --title TITLE
+.agents/skills/effects/.venv/bin/python scripts/reel_workflow.py quality --project SLUG
+.agents/skills/effects/.venv/bin/python scripts/reel_workflow.py profile --project SLUG --width 2160 --height 3840 --fps 60000/1001
 ```
 
 `draft --file MANIFEST` saves `title`, `idea` and `shots: [{expected_say,shooting_note}]`. After actual script approval, `approve-script --message TEXT`, then `attach --folder INPUTS_FOLDER`. Attach refuses mismatched scene numbers or overwriting originals. `analyze`, `plan`, `preview`, `approve --preview-id ID --message TEXT`, `render` and `status` follow the shared skill. `audio --track ID` or `--track none` updates music and mix. `scripts/speech_segment.py` produces a candidate for a flagged uncertain interval without changing the plan.
@@ -54,8 +54,8 @@ The catalogue in `assets/audio/catalogue.json` has five music tracks and 23 soun
 
 ```bash
 npm run test:dashboard
-skills/effects/.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
-REEL_INTEGRATION=1 skills/effects/.venv/bin/python -m unittest discover -s tests -p test_reel_pipeline_integration.py
+.agents/skills/effects/.venv/bin/python -m unittest discover -s tests -p 'test_*.py'
+REEL_INTEGRATION=1 .agents/skills/effects/.venv/bin/python -m unittest discover -s tests -p test_reel_pipeline_integration.py
 ```
 
 The opt-in integration suite uses short synthetic footage and a local browser for real4K/60/4K/30/1080p/60/fractional/rotated exports, audio/caption wiring, stale approvals and music/cache reuse. It never renders user reels. Manual review remains necessary for spoken wording, aesthetic choices and perceived lip synchronization.
@@ -84,7 +84,7 @@ To attach continuous footage to an approved draft, use `attach --kind videos --p
 
 A matching landscape 4K/60 source selects 3840×2160 at 60 FPS. Mixed dimensions, unsupported rates and variable rate require an explicit profile. Set each scene's `framing` to `crop` (default) or `fit`. Fit retains the whole source using padding. Show the choice and any scaling during review. Landscape captions/headlines use the short side to size text, and selected effects receive landscape actual-frame review before approval.
 
-All rendering continues through the shared production reference in `skills/wf-reel-plan/references/production.md`. Caption-free Vibha clips feed Hyperframes assembly, captions, one source voice, music and SFX. Output-profile/scene changes require fresh artifact approval; speech caches remain reusable when original audio is unchanged.
+All rendering continues through the shared production reference in `.agents/skills/wf-reel-plan/references/production.md`. Caption-free Vibha clips feed Hyperframes assembly, captions, one source voice, music and SFX. Output-profile/scene changes require fresh artifact approval; speech caches remain reusable when original audio is unchanged.
 
 ### Deferred validation
 

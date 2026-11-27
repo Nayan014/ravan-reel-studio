@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 spec = importlib.util.spec_from_file_location('workflow', ROOT / 'scripts/video_workflow.py')
 workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workflow)
@@ -21,14 +22,15 @@ class WorkflowTests(unittest.TestCase):
         self.workspace = patch.object(workflow, 'STUDIO', self.root)
         self.workspace.start()
         (self.root / 'inputs').mkdir()
-        skill = self.root / 'skills/effects'
+        skill = self.root / '.agents/skills/effects'
         (skill / 'references').mkdir(parents=True)
+        (skill / 'SKILL.md').write_text('mounted effects skill')
         (skill / 'scripts').mkdir()
         (skill / 'scripts/fx.py').write_text('test renderer version')
         (skill / 'scripts/text_layers.py').write_text('test text renderer version')
         (skill / 'fonts').mkdir()
         (skill / 'fonts/Inter.ttf').write_bytes(b'test font version')
-        (skill / 'references/catalogue.json').write_bytes((ROOT / 'skills/effects/references/catalogue.json').read_bytes())
+        (skill / 'references/catalogue.json').write_bytes((ROOT / '.agents/skills/effects/references/catalogue.json').read_bytes())
 
     def tearDown(self):
         self.workspace.stop()
@@ -66,13 +68,27 @@ class WorkflowTests(unittest.TestCase):
         workflow.save_session(folder, session)
         return folder, session
 
+    def test_catalogue_includes_techno_ravan_effects_from_the_mounted_package(self):
+        custom = self.root / '.agents/skills/effects/references/custom-catalogue.json'
+        custom.write_text(json.dumps([{'id': 'TR1', 'name': 'ravan-code-rain', 'preview': 'assets/reference-previews/ravan-code-rain.jpg',
+                                       'config': {'fx': 'ravan-code-rain', 'start': 0, 'end': 4}}]))
+        entries = workflow.catalogue()
+        self.assertEqual(entries['tr1']['name'], 'ravan-code-rain')
+        self.assertEqual((entries['tr1']['category'], entries['tr1']['author']), ('Techno Ravan Effects', 'Techno Ravan'))
+        self.assertEqual((entries['1']['category'], entries['1']['author']), ('Vibha Effects', 'Vibha'))
+
+    def test_unmounted_effects_package_names_the_fix(self):
+        (self.root / '.agents/skills/effects/SKILL.md').unlink()
+        with self.assertRaisesRegex(FileNotFoundError, 'scripts/ai_brain.py'):
+            workflow.effects_root()
+
     def test_lighting_only_review_binds_the_motion_sample(self):
         folder, session = self.reviewable()
         session.pop('chosen_id')
         session['mode'] = 'lighting'
         plan = {'lighting': {'preset':'adaptive-studio'}, 'effects':[]}
         workflow.write_json(folder / 'plan.json', plan)
-        (self.root / 'skills/effects/scripts/studio_lighting.py').write_text('test lighting renderer')
+        (self.root / '.agents/skills/effects/scripts/studio_lighting.py').write_text('test lighting renderer')
         sample = folder / 'comparison.mp4'
         sample.write_bytes(b'first comparison')
         session['preview']['comparison'] = workflow.relative(sample)
@@ -151,9 +167,9 @@ class WorkflowTests(unittest.TestCase):
                 elif change == 'source':
                     (self.root / session['source']).write_bytes(b'changed source')
                 elif change == 'engine':
-                    (self.root / 'skills/effects/scripts/fx.py').write_text('changed renderer')
+                    (self.root / '.agents/skills/effects/scripts/fx.py').write_text('changed renderer')
                 elif change == 'text_engine':
-                    (self.root / 'skills/effects/scripts/text_layers.py').write_text('changed text renderer')
+                    (self.root / '.agents/skills/effects/scripts/text_layers.py').write_text('changed text renderer')
                 elif change == 'text_layers':
                     path=self.root/session['plan']; data=workflow.read_json(path)
                     data['text_layers']=[{'id':'label','text':'CREATE','color':'#ffffff','fontSize':72,'x':.08,'y':.15}]
@@ -176,7 +192,7 @@ class WorkflowTests(unittest.TestCase):
         for changed in ('config', 'engine'):
             with self.subTest(changed=changed):
                 folder, session = self.reviewable()
-                module = self.root / 'skills/effects/scripts/studio_lighting.py'
+                module = self.root / '.agents/skills/effects/scripts/studio_lighting.py'
                 module.write_text('lighting engine version 1')
                 path = self.root / session['plan']
                 plan = workflow.read_json(path)
