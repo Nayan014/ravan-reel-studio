@@ -74,13 +74,13 @@ export PATH="$(brew --prefix node@22)/bin:$(brew --prefix python@3.13)/libexec/b
 Ensure the installed executables are on PATH and `node --version` reports at least 22.18. Then, from the repository root:
 
 ```bash
-bash skills/effects/scripts/setup.sh --reel
+bash .agents/skills/effects/scripts/setup.sh --reel
 npm --prefix tools/hyperframes ci
 node tools/hyperframes/hyperframes.mjs browser ensure
-skills/effects/.venv/bin/python scripts/reel_workflow.py doctor
+.agents/skills/effects/.venv/bin/python scripts/reel_workflow.py doctor
 ```
 
-The setup creates `skills/effects/.venv` and installs base effects plus speech dependencies. Re-running `--reel` checks imports and upgrades an existing effects-only environment without replacing it. For effects alone, omit `--reel`.
+The setup creates `.agents/skills/effects/.venv` and installs base effects plus speech dependencies. Re-running `--reel` checks imports and upgrades an existing effects-only environment without replacing it. For effects alone, omit `--reel`.
 
 The Hyperframes wrapper uses installed Google Chrome on macOS when available, otherwise its managed browser. To use another installed executable, set `HYPERFRAMES_BROWSER_PATH` to its full path. It keeps runtime caches under the tool folder and disables Hyperframes telemetry/update checks.
 
@@ -93,15 +93,15 @@ Install Node 22.18+, Python 3.12/3.13 with venv support, ffmpeg/ffprobe and the 
 Install Node 22.18+, Python 3.12/3.13, Git, ffmpeg/ffprobe and Chrome/Chromium with official installers or your normal package manager. Confirm they are on PATH. In PowerShell, from the repository root:
 
 ```powershell
-py -3 -m venv skills/effects/.venv
-skills/effects/.venv/Scripts/python.exe -m pip install --upgrade pip
-skills/effects/.venv/Scripts/python.exe -m pip install -r skills/effects/requirements-reel.txt
+py -3 -m venv .agents/skills/effects/.venv
+.agents/skills/effects/.venv/Scripts/python.exe -m pip install --upgrade pip
+.agents/skills/effects/.venv/Scripts/python.exe -m pip install -r .agents/skills/effects/requirements-reel.txt
 npm --prefix tools/hyperframes ci
 node tools/hyperframes/hyperframes.mjs browser ensure
-skills/effects/.venv/Scripts/python.exe scripts/reel_workflow.py doctor
+.agents/skills/effects/.venv/Scripts/python.exe scripts/reel_workflow.py doctor
 ```
 
-Use `.venv/Scripts/python.exe` in place of `.venv/bin/python` in subsequent commands. If your checkout does not preserve relative skill symlinks, tell your agent to read `AGENTS.md` and the canonical `skills/` files directly. Do not copy a virtual environment from another operating system.
+Use `.venv/Scripts/python.exe` in place of `.venv/bin/python` in subsequent commands. If your checkout does not preserve symlinks, `python3 scripts/ai_brain.py` copies the skills into `.agents/skills/` instead. Do not copy a virtual environment from another operating system.
 
 ## First reel and downloads
 
@@ -111,7 +111,7 @@ Use `.venv/Scripts/python.exe` in place of `.venv/bin/python` in subsequent comm
 4. Confirm actual speech and visual choices, review actual frames/audio, then approve the current revision.
 5. Find the resulting files in `outputs/reels/` and review them in the dashboard.
 
-Initial package installation needs internet. `browser ensure` downloads Chromium if an adequate browser is missing. First speech analysis downloads the selected model; later runs use cached weights and transcripts. The workflow keeps its model cache under `skills/effects/.cache/huggingface` unless you explicitly configure `HF_HOME`. Python package downloads use the local setup cache; npm uses its configured package cache. Existing public models/fonts/audio are shipped with their notices.
+Initial package installation needs internet. `browser ensure` downloads Chromium if an adequate browser is missing. First speech analysis downloads the selected model; later runs use cached weights and transcripts. The workflow keeps its model cache under `.agents/skills/effects/.cache/huggingface` unless you explicitly configure `HF_HOME`. Python package downloads use the local setup cache; npm uses its configured package cache. Existing public models/fonts/audio are shipped with their notices.
 
 After packages, browser and model weights are present, default local media processing can work offline. The agent itself, idea research and explicitly chosen external services can still need internet or an account. Cached weights alone do not make a hosted chat offline. No voice-cloning or social publishing service is part of the default reel setup.
 
@@ -132,7 +132,7 @@ Do not run the upstream voice-engine setup for a recorded-voice reel. New reel r
 | `node` missing or too old | Install Node 22.18+ and reopen the terminal; inspect `node --version`. |
 | `NEED_FFMPEG` | Install system ffmpeg and confirm both `ffmpeg -version` and `ffprobe -version` work. |
 | Python installation fails | Use a supported Python with available wheels and a fresh venv; do not copy the reference machine's environment. Keep the error log. |
-| `No module named faster_whisper` | Run `bash skills/effects/scripts/setup.sh --reel` or the Windows reel requirements command. |
+| `No module named faster_whisper` | Run `bash .agents/skills/effects/scripts/setup.sh --reel` or the Windows reel requirements command. |
 | Speech model unavailable offline | Connect once to download the chosen model, then retry locally. |
 | Chrome missing | Run the wrapper's `browser ensure`, or set `HYPERFRAMES_BROWSER_PATH` to an installed compatible browser. |
 | Empty dashboard | Expected before a saved project exists; source videos alone do not create projects. |
@@ -140,7 +140,7 @@ Do not run the upstream voice-engine setup for a recorded-voice reel. New reel r
 | Approval rejected | Plan/source/profile/frame/audio content changed. Resolve feedback and create a fresh review. |
 | Slow or memory-heavy 4K rendering | Keep takes short, close other heavy apps and retain ample SSD space. Choose lower output quality explicitly if appropriate, then review it again. |
 
-Keep originals. Do not delete active project caches blindly: they support reuse and approval checks. Commands and exact effect options are in [the workflow menu](../skills/wf/SKILL.md) and [effects skill](../skills/effects/SKILL.md).
+Keep originals. Do not delete active project caches blindly: they support reuse and approval checks. Commands and exact effect options are in [the workflow menu](../.agents/skills/wf/SKILL.md) and [effects skill](../.agents/skills/effects/SKILL.md).
 
 ## YouTube planning and production
 

@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from video_workflow import STUDIO, digest, probe, read_json
+from video_workflow import STUDIO, digest, probe, read_json, effects_root
 
 VERSION = 1
 VIDEO_TYPES = {'.mp4', '.mov', '.m4v', '.mkv', '.avi', '.webm', '.mts', '.m2ts'}
@@ -143,7 +143,7 @@ def prepare(name):
                     '-frames:v', '1', filename], folder)
             frames.append({'time': time, 'file': filename})
     from PIL import Image, ImageDraw, ImageFont, ImageOps
-    font = ImageFont.truetype(str(STUDIO/'skills/effects/fonts/Inter.ttf'), 18)
+    font = ImageFont.truetype(str(effects_root()/'fonts/Inter.ttf'), 18)
     cell_width = 300
     cell_height = 436 if info['height'] > info['width'] else 196
     board = Image.new('RGB', (cell_width*4, (cell_height+32)*math.ceil(len(frames)/4)), '#f5f1e9')

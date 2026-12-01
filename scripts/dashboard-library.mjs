@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, rmSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { effectsDir } from './skills-mount.mjs';
 
 export const mediaTypes = {
   '.html': 'text/html; charset=utf-8', '.json': 'application/json',
@@ -35,6 +36,9 @@ const ignored = new Set(['node_modules', '__pycache__', 'voicestudio', 'models']
 const categories = new Set(['raw', 'assets', 'working', 'previews', 'analysis', 'renders', 'export', 'publishing']);
 export const validId = id => /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id);
 const inside = (base, path) => path.startsWith(base + sep);
+// Effect previews are served from the effects package mounted from the AI Brain, which lives outside the studio.
+const effectPreviews = 'effects/assets/reference-previews/';
+export const effectPreviewMedia = preview => 'effects/' + preview;
 const slash = path => path.split(sep).join('/');
 
 /** One boundary for both discovery and HTTP. No symlinked files or directories are served. */
@@ -45,12 +49,14 @@ export function mediaPath(root, name) {
   const [top, group, id] = parts;
   const projectMedia = top === 'outputs' && projectKinds.includes(group) && validId(id || '') && parts.length >= 4;
   const inputMedia = top === 'inputs' && parts.length >= 2 && (video.test(name) || image.test(name) || /\.(wav|mp3|m4a)$/i.test(name));
-  const reference = (name.startsWith('skills/effects/assets/reference-previews/') || name.startsWith('docs/effect-gallery/')) && image.test(name);
-  if (!projectMedia && !inputMedia && !reference) throw Error('Outside media locations');
+  const reference = name.startsWith('docs/effect-gallery/') && image.test(name);
+  const effectPreview = name.startsWith(effectPreviews) && parts.length === 4 && image.test(name);
+  if (!projectMedia && !inputMedia && !reference && !effectPreview) throw Error('Outside media locations');
   if (!mediaTypes[extname(name).toLowerCase()]) throw Error('Unsupported file');
-  const base = realpathSync(root);
+  const base = effectPreview ? effectsDir(root) : realpathSync(root);
+  if (!base) throw Error('Missing media');
   let path = base;
-  for (const part of parts) {
+  for (const part of effectPreview ? parts.slice(1) : parts) {
     path = join(path, part);
     if (lstatSync(path).isSymbolicLink()) throw Error('Symlinks are not served');
   }

@@ -2,7 +2,7 @@
   "repository": "https://github.com/Vibha-Ramprakash/claude-video-effects",
   "commit": "a6c05c5acfadbc6730b3a6dae0fde7b886eb2207",
   "packaged_on": "2026-11-11",
-  "license": "skills/effects/LICENSE",
+  "license": ".agents/skills/effects/LICENSE",
   "local_changes": [
     "Platform neutral usage instructions and project entry files",
     "54 rendered reference previews and machine readable catalogue",
@@ -92,7 +92,7 @@
     "speech_timing": {
       "result": "Transcript and word times successfully produced from the selected clip after a PyAV decoder incompatibility was corrected",
       "decoder": "ffmpeg float32 PCM passed to faster-whisper",
-      "model_cache": "skills/effects/.cache/huggingface"
+      "model_cache": ".agents/skills/effects/.cache/huggingface"
     },
     "studio_lighting": {
       "result": "passed",

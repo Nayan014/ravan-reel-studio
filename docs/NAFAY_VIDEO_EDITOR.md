@@ -28,7 +28,7 @@ YouTube planning can suggest these styles alongside Vibha and cached reference-s
 
 Run `npm start` to prepare the base studio tools. Nafay’s additional renderer is installed when selected.
 
-The agent runs `python3 scripts/nafay_setup.py` with a compatible Python, or the existing effects Python. On Windows use the installed compatible Python. It creates/reuses skills/effects/.venv, installs the shared pinned faster-whisper backend plus Playwright, and downloads Chromium into tools/nafay-video-editor/.cache/browsers. Packages, browser and speech models are cached locally. No system-wide pip upgrade is used.
+The agent runs `python3 scripts/nafay_setup.py` with a compatible Python, or the existing effects Python. On Windows use the installed compatible Python. It creates/reuses .agents/skills/effects/.venv, installs the shared pinned faster-whisper backend plus Playwright, and downloads Chromium into tools/nafay-video-editor/.cache/browsers. Packages, browser and speech models are cached locally. No system-wide pip upgrade is used.
 
 The default English path uses small.en on CPU, sharing the studio model cache. Hindi and automatic/mixed detection use large-v3-turbo by default, a larger first download and slower CPU run. The agent explains this before starting and may use an explicitly chosen model. Dedicated NVIDIA hardware is optional. Speech corrections must follow actual audio; uncertainty is not replaced by an expected script.
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { request } from 'node:http';
 import { listProjects, mediaPath } from '../scripts/dashboard-library.mjs';
-import { createDashboard, fileLocationCommand } from '../scripts/dashboard.mjs';
+import { createDashboard, fileLocationCommand, getEffectsCatalogue } from '../scripts/dashboard.mjs';
 import { captionSections, captionRows, formatCaption, writeCaptionClipboard } from '../dashboard/captions.mjs';
 
 function fixture(t) {
@@ -181,6 +181,37 @@ test('rejects traversal, private paths, and symlink files, directories and libra
   rmSync(join(root, 'outputs'), { recursive: true });
   symlinkSync(join(root, 'private'), join(root, 'outputs'));
   assert.deepEqual(listProjects(root), []);
+});
+
+test('effects catalogue and previews come from the effects package mounted from the AI Brain', async t => {
+  const { root } = fixture(t);
+  assert.deepEqual(getEffectsCatalogue(root), []);
+  assert.throws(() => mediaPath(root, 'effects/assets/reference-previews/orbit.jpg'));
+  const brain = realpathSync(mkdtempSync(join(tmpdir(), 'studio-brain-')));
+  t.after(() => rmSync(brain, { recursive: true, force: true }));
+  const effects = join(brain, 'skills/projects/video-effects-studio/effects');
+  const put = (name, value) => { const path = join(effects, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, value); return path; };
+  put('SKILL.md', 'effects');
+  put('references/catalogue.json', JSON.stringify([{ id: 1, name: 'orbit', use: 'Covers', preview: 'assets/reference-previews/orbit.jpg' }]));
+  put('references/custom-catalogue.json', JSON.stringify([{ id: 'TR1', name: 'ravan-code-rain', use: 'Coding tips', preview: 'assets/reference-previews/ravan-code-rain.jpg', config: { fx: 'ravan-code-rain' } }]));
+  put('assets/reference-previews/orbit.jpg', 'vibha preview');
+  put('assets/reference-previews/ravan-code-rain.jpg', 'ravan preview');
+  const secret = put('secret.jpg', 'outside previews');
+  symlinkSync(secret, join(effects, 'assets/reference-previews/leak.jpg'));
+  mkdirSync(join(root, '.agents/skills'), { recursive: true });
+  symlinkSync(effects, join(root, '.agents/skills/effects'));
+
+  const catalogue = getEffectsCatalogue(root);
+  assert.deepEqual(catalogue.map(e => [e.id, e.category, e.author]), [['1', 'Vibha Effects', 'Vibha'], ['TR1', 'Techno Ravan Effects', 'Techno Ravan']]);
+  assert.equal(catalogue[1].previewUrl, '/media/effects/assets/reference-previews/ravan-code-rain.jpg');
+  assert.equal(mediaPath(root, 'effects/assets/reference-previews/ravan-code-rain.jpg'), join(effects, 'assets/reference-previews/ravan-code-rain.jpg'));
+  for (const path of ['effects/assets/reference-previews/leak.jpg', 'effects/assets/reference-previews/../../secret.jpg', 'effects/secret.jpg', 'effects/assets/reference-previews/missing.jpg']) {
+    assert.throws(() => mediaPath(root, path), path);
+  }
+  const base = await serverFixture(t, root);
+  const response = await fetch(base + catalogue[1].previewUrl);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'ravan preview');
 });
 
 test('serves API, byte ranges, Unicode downloads, HEAD, and sandboxed plans with relative assets', async t => {

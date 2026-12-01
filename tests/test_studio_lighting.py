@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'skills/effects/scripts'))
+sys.path.insert(0, str(ROOT / '.agents/skills/effects/scripts'))
 from studio_lighting import validate_lighting, expand_lighting, shot_lighting
 
 
@@ -15,7 +15,7 @@ class LightingConfiguration(unittest.TestCase):
         plan = {'effects': [{'fx': 'orbit', 'start': 1, 'end': 2}]}
         self.assertEqual(expand_lighting(plan), plan)
         self.assertIsNone(validate_lighting(None))
-        catalogue = json.loads((ROOT / 'skills/effects/references/catalogue.json').read_text())
+        catalogue = json.loads((ROOT / '.agents/skills/effects/references/catalogue.json').read_text())
         self.assertEqual([item['id'] for item in catalogue if isinstance(item['id'], int)], list(range(1, 52)))
 
     def test_light_is_compiled_before_existing_effects_without_mutation(self):

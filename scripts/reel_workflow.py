@@ -15,7 +15,8 @@ import subprocess
 import sys
 import uuid
 
-from video_workflow import digest, probe, run, runtime, effects_root, read_json, write_json
+from video_workflow import digest, probe, run, runtime, effects_root, read_json, write_json, catalogue
+from skills_mount import skill_dir
 from text_layers import validate_layers, render_layers
 from studio_lighting import lighting_effect, validate_lighting, shot_lighting
 
@@ -204,15 +205,6 @@ def analyze(slug):
 def pages(say):
     tokens=say.split()
     return [' '.join(tokens[i:i+3]) for i in range(0,len(tokens),3)]
-
-
-def catalogue():
-    items = {str(x['id']).lower(): {**x, 'category': x.get('category', 'Vibha Effects'), 'author': x.get('author', 'Vibha')} for x in read_json(effects_root()/'references/catalogue.json')}
-    custom_path = effects_root() / 'references/custom-catalogue.json'
-    if custom_path.is_file():
-        for x in read_json(custom_path):
-            items[str(x['id']).lower()] = {**x, 'category': x.get('category', 'Techno Ravan Effects'), 'author': x.get('author', 'Techno Ravan')}
-    return items
 
 
 def asset(folder, value):
@@ -571,7 +563,7 @@ def make_html(folder,plan,output=None,images=None):
         labels=['Scene / timing','What I say','Picture / source','CC on screen','Effects']
         rows.append('<tr>'+''.join(f'<td data-label="{label}">{value}</td>' for label,value in zip(labels,cells))+'</tr>')
         previous=shot
-    template=(STUDIO/'skills/wf-reel-plan/assets/review-template.html').read_text()
+    template=(skill_dir('wf-reel-plan',STUDIO)/'assets/review-template.html').read_text()
     reference=plan.get('reference_style')
     if reference:
         takes.append('<aside><h3>Reference style · '+esc(str(reference['name']))+'</h3><p>'+esc(str(reference['summary']))+'</p><p>Style notes guide the proposed treatments below. Review their actual appearance in your preview frames.</p></aside>')

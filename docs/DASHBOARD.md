@@ -91,7 +91,7 @@ The dashboard's layout and server patterns are adapted from
 [Techno Reel](https://github.com/Nayan014/techno-reel) by Nayan V. Its MIT notice is preserved
 in `dashboard/LICENSE`. Effects originate from
 [Vibha Ramprakash's video effects](https://github.com/Vibha-Ramprakash/claude-video-effects),
-with the existing notices in `skills/effects/LICENSE` and `SOURCE.json`.
+with the existing notices in `.agents/skills/effects/LICENSE` and `SOURCE.json`.
 This dashboard does not change the licences of the renderers, media, fonts, or dependencies.
 
 The studio dashboard is separate from the bundled renderer dashboard. Existing workflow formats,

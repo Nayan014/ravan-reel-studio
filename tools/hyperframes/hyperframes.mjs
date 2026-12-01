@@ -9,7 +9,7 @@ const chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 if(!env.HYPERFRAMES_BROWSER_PATH&&existsSync(chrome))env.HYPERFRAMES_BROWSER_PATH=chrome;
 // Idempotent: saved visual-editor layers feed actual previews and final exports.
 if(['render','preview','play','screenshot','export'].includes(process.argv[2])&&!process.argv.some(arg=>['--help','--status','--stop','--list','--kill-all','--context','--selection'].includes(arg))) {
- const python=resolve(root,'../../skills/effects/.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+ const python=resolve(root,'../../.agents/skills/effects/.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
  const sync=spawnSync(python,[resolve(root,'../../scripts/sync_text_layers.py'),process.cwd()],{encoding:'utf8'});
  if(sync.status!==0){console.error(sync.stderr||sync.error?.message||'Text layer sync failed.');process.exit(sync.status??1);}
 }

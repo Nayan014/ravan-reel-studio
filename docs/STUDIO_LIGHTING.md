@@ -1,6 +1,6 @@
 # Studio lighting
 
-Use the [studio-lighting skill](../skills/studio-lighting/SKILL.md) for adaptive correction of the recorded presenter and room. Set `{"lighting":{"preset":"adaptive-studio"},"effects":[]}` in an effects plan. This preset samples the confirmed face and surrounding room, gently fills the darker cheek, and rolls the gain back near highlights. The tracking pass stabilizes measurements within the shot and resets them at detected cuts. Frames without a reliable face receive no adaptive correction. Optional calibrated screen polygons protect background display pixels.
+Use the [studio-lighting skill](../.agents/skills/studio-lighting/SKILL.md) for adaptive correction of the recorded presenter and room. Set `{"lighting":{"preset":"adaptive-studio"},"effects":[]}` in an effects plan. This preset samples the confirmed face and surrounding room, gently fills the darker cheek, and rolls the gain back near highlights. The tracking pass stabilizes measurements within the shot and resets them at detected cuts. Frames without a reliable face receive no adaptive correction. Optional calibrated screen polygons protect background display pixels.
 
 For a stronger studio look use `{"lighting":{"preset":"adaptive-studio","look":"softbox"},"effects":[]}`. It shapes a broad key from above, lowers room exposure and adds a cool pool of reflected light. Calibrated displays retain their recorded image.
 
@@ -8,7 +8,7 @@ For a standalone before-and-after review use `scripts/video_workflow.py lighting
 
 ## Project lighting in the plan
 
-Choose **Studio softbox**, **Blue/red wall lights** or **Off** in the single section above the scene table. The whole-project choice replaces per-shot look overrides and keeps camera-specific geometry. For the coloured look use `{"preset":"adaptive-studio","look":"wall-accents"}`. Set normalized `accent_centers` for blue and red at the wall beside the artwork and above the display. Use `screen_regions` to protect display content. Plans can store geometry separately as `lighting_calibration` at project or shot level. The [wall lights skill](../skills/studio-wall-lights/SKILL.md) covers placement and review.
+Choose **Studio softbox**, **Blue/red wall lights** or **Off** in the single section above the scene table. The whole-project choice replaces per-shot look overrides and keeps camera-specific geometry. For the coloured look use `{"preset":"adaptive-studio","look":"wall-accents"}`. Set normalized `accent_centers` for blue and red at the wall beside the artwork and above the display. Use `screen_regions` to protect display content. Plans can store geometry separately as `lighting_calibration` at project or shot level. The [wall lights skill](../.agents/skills/studio-wall-lights/SKILL.md) covers placement and review.
 
 ## Existing blue/red room look
 
@@ -30,13 +30,13 @@ Add lighting beside the existing effects in a guided video's plan. The selected 
 From the studio root, inspect an actual still before rendering:
 
 ```sh
-skills/effects/.venv/bin/python skills/effects/scripts/fx.py --plan lighting.json inputs/clip.mp4 outputs/studio-check.png --still 1.4
+.agents/skills/effects/.venv/bin/python .agents/skills/effects/scripts/fx.py --plan lighting.json inputs/clip.mp4 outputs/studio-check.png --still 1.4
 ```
 
 After the user approves the actual frame, render through the established workflow; a direct effect request can use the same command with an MP4 destination and no `--still`. The named shortcut also works:
 
 ```sh
-skills/effects/.venv/bin/python skills/effects/scripts/fx.py studio-light inputs/clip.mp4 outputs/clip-studio.mp4
+.agents/skills/effects/.venv/bin/python .agents/skills/effects/scripts/fx.py studio-light inputs/clip.mp4 outputs/clip-studio.mp4
 ```
 
 The direct renderer retains source audio as AAC, like the other effects. For an existing project, retain its authoritative voice/music/SFX mix and single-audio-track assembly.

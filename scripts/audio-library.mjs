@@ -5,6 +5,7 @@ import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {readReview,prepareReview,ReviewError} from './review-store.mjs';
 import {mediaPath} from './dashboard-library.mjs';
+import {effectsPython} from './skills-mount.mjs';
 const bundled=fileURLToPath(new URL('../',import.meta.url));
 const selecting=new Set();
 export function audioCatalogue(){return JSON.parse(readFileSync(join(bundled,'assets/audio/catalogue.json'),'utf8')).entries;}
@@ -53,7 +54,7 @@ export async function selectAudio(root,kind,id,value,action){
  mediaPath(root,`outputs/${kind}/${id}/plan.json`);
  // CLI owns audio preparation and approval fingerprints; no command text comes from the client.
  if(realpathSync(root)!==realpathSync(bundled))throw new ReviewError('Audio preparation requires this studio workspace.');
- const python=join(bundled,'skills/effects/.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
+ const python=effectsPython(bundled);
  selecting.add(key);
  try{
   await promisify(execFile)(python,[join(bundled,'scripts/reel_workflow.py'),...args,'--kind',kind,'--project',id],{cwd:bundled,timeout:120000,maxBuffer:1024*1024});

@@ -13,8 +13,10 @@ import uuid
 from fractions import Fraction
 from datetime import datetime, timezone
 
+from skills_mount import skill_dir
+
 STUDIO = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(STUDIO/'skills/effects/scripts'))
+sys.path.insert(0,str(skill_dir('effects', STUDIO)/'scripts'))
 from text_layers import validate_layers
 from studio_lighting import validate_lighting, expand_lighting
 VIDEO_TYPES = {'.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'}
@@ -45,7 +47,8 @@ def relative(path):
 
 
 def effects_root():
-    return STUDIO / 'skills/effects'
+    """The effects package mounted from the AI Brain; the single source for both effect collections."""
+    return skill_dir('effects', STUDIO)
 
 
 def runtime():
@@ -247,7 +250,14 @@ def analyze(session_id, transcribe=False):
 
 
 def catalogue():
-    return {str(item['id']).lower(): item for item in read_json(effects_root() / 'references/catalogue.json')}
+    """Vibha pack (1-51, B1-B3) plus Techno Ravan effects (TR ids) registered in custom-catalogue.json."""
+    items = {str(x['id']).lower(): {**x, 'category': x.get('category', 'Vibha Effects'), 'author': x.get('author', 'Vibha')}
+             for x in read_json(effects_root() / 'references/catalogue.json')}
+    custom = effects_root() / 'references/custom-catalogue.json'
+    if custom.is_file():
+        for x in read_json(custom):
+            items[str(x['id']).lower()] = {**x, 'category': x.get('category', 'Techno Ravan Effects'), 'author': x.get('author', 'Techno Ravan')}
+    return items
 
 
 def recommend(session_id, file):
@@ -269,7 +279,8 @@ def recommend(session_id, file):
         seen.add(key)
         entry = entries[key]
         item['id'], item['name'] = entry['id'], entry['name']
-        item['sample'] = relative(effects_root() / entry['preview'])
+        # Lexical path: the mounted package is a symlink into the brain, outside the studio once resolved.
+        item['sample'] = (effects_root() / entry['preview']).relative_to(STUDIO).as_posix()
         images.append(STUDIO / item['sample'])
         labels.append(f"{entry['id']}  {entry['name']}")
     board(images, folder / 'recommendations.jpg', labels)
@@ -294,7 +305,7 @@ def choose(session_id, effect_id):
     ids = [key.strip().lower() for key in str(effect_id).split(',')]
     entries = catalogue()
     if len(ids) != len(set(ids)) or any(key not in entries for key in ids):
-        raise ValueError('Choose distinct catalogue numbers from 1 to 51 or B1 to B3; separate multiple choices with commas.')
+        raise ValueError('Choose distinct catalogue numbers from 1 to 51, B1 to B3 or TR ids; separate multiple choices with commas.')
     selected = [entries[key] for key in ids]
     invalidate(session)
     session['chosen_id'] = ids[0]  # Preserve the original single-choice session field.

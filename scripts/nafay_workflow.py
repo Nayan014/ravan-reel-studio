@@ -15,7 +15,8 @@ import sys
 import tempfile
 import uuid
 
-from video_workflow import STUDIO, digest, probe, read_json, write_json, run, runtime
+from video_workflow import STUDIO, digest, probe, read_json, write_json, run, runtime, effects_root
+from skills_mount import skill_dir, effects_runtime
 from media_profile import detect, profile, rate, validate_export, inspect_source
 
 VENDOR = STUDIO/'tools/nafay-video-editor'
@@ -124,7 +125,7 @@ def save_plan(folder,plan):
 
 def write_review(folder,plan):
     esc=html.escape
-    template=(STUDIO/'skills/wf-reel-plan/assets/review-template.html').read_text()
+    template=(skill_dir('wf-reel-plan',STUDIO)/'assets/review-template.html').read_text()
     template=template.replace('Remotion graphic','Nafay graphics').replace('Vibha effect','Editor').replace('Remotion:</b>','Nafay:</b>')
     takes=[];rows=[]
     for shot in plan.get('shots',[]):
@@ -208,7 +209,7 @@ def vendor(folder,plan,script,arguments):
     out=output_profile(plan)
     os.environ['RAVAN_NAFAY_PROFILE']=json.dumps(out)
     os.environ['PLAYWRIGHT_BROWSERS_PATH']=str(safe(VENDOR/'.cache/browsers'))
-    os.environ.setdefault('HF_HOME',str(safe(STUDIO/'skills/effects/.cache/huggingface')))
+    os.environ.setdefault('HF_HOME',str(effects_runtime(STUDIO)/'.cache/huggingface'))
     log=work(folder)/(script+'.log')
     result=run([runtime(),VENDOR/'scripts'/script,*arguments],log)
     return json.loads(result[result.rfind('\n{')+1:])
@@ -222,7 +223,7 @@ def fingerprint(folder,plan):
         except PackageNotFoundError: installed='not installed'
         entries.append(('runtime:'+dependency,installed))
     files=[folder/'raw'/plan['source'],Path(__file__),CATALOGUE,STUDIO/'scripts/media_profile.py',
-           STUDIO/'skills/effects/requirements-nafay.txt',STUDIO/'skills/effects/requirements-reel.txt']
+           effects_root()/'requirements-nafay.txt',effects_root()/'requirements-reel.txt']
     files.extend((folder/'assets').rglob('*'))
     files.extend((work(folder)/'assets').rglob('*'))
     files += [work(folder)/name for name in ['transcript.json','transcript_edited.json','edits.json','cut_plan.json','beats.json','story.js','cut.mp4','cut.wav']]

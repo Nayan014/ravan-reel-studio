@@ -6,12 +6,13 @@ import os
 from pathlib import Path
 import wave
 from reel_workflow import STUDIO, plan_at
+from skills_mount import effects_runtime
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--project',required=True)
 args=p.parse_args()
 folder,plan=plan_at(args.project)
-os.environ.setdefault('HF_HOME',str(STUDIO/'skills/effects/.cache/huggingface'))
+os.environ.setdefault('HF_HOME',str(effects_runtime(STUDIO)/'.cache/huggingface'))
 import numpy as np
 from faster_whisper import WhisperModel
 chunks=[]; boundaries=[]; offset=0
