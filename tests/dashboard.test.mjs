@@ -189,7 +189,7 @@ test('effects catalogue and previews come from the effects package mounted from 
   assert.throws(() => mediaPath(root, 'effects/assets/reference-previews/orbit.jpg'));
   const brain = realpathSync(mkdtempSync(join(tmpdir(), 'studio-brain-')));
   t.after(() => rmSync(brain, { recursive: true, force: true }));
-  const effects = join(brain, 'skills/projects/video-effects-studio/effects');
+  const effects = join(brain, 'skills/global/effects');
   const put = (name, value) => { const path = join(effects, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, value); return path; };
   put('SKILL.md', 'effects');
   put('references/catalogue.json', JSON.stringify([{ id: 1, name: 'orbit', use: 'Covers', preview: 'assets/reference-previews/orbit.jpg' }]));
