@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, utimesSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, utimesSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { request } from 'node:http';
@@ -434,32 +434,58 @@ test('clipboard failures propagate instead of reporting a successful copy', asyn
   }), /Clipboard denied/);
 });
 
-test('clean studio purges incomplete projects while preserving completed video exports', async t => {
+test('clean studio moves drafts to a recoverable trash and keeps footage and exports', async t => {
   const { root, put } = fixture(t);
-  // Completed project with video export
   put('outputs/reels/completed-reel/plan.json', { title: 'Completed reel' });
   put('outputs/reels/completed-reel/export/video.mp4', 'dummy video');
-  // Incomplete / in-progress project without export
-  put('outputs/reels/in-progress-reel/plan.json', { title: 'Draft reel' });
-  put('outputs/reels/in-progress-reel/previews/frame1.png', 'dummy preview');
+  put('outputs/reels/recorded-reel/plan.json', { title: 'Has raw takes' });
+  put('outputs/reels/recorded-reel/raw/take1.mov', 'raw footage');
+  put('outputs/reels/draft-reel/plan.json', { title: 'Draft reel' });
+  put('outputs/reels/draft-reel/previews/frame1.png', 'dummy preview');
+  put('outputs/reels/draft-reel/working/hf-preview/clip.mp4', 'generated scratch');
 
   const base = await serverFixture(t, root);
-  const beforeRes = await fetch(base + '/api/projects');
-  const beforeProjects = await beforeRes.json();
-  assert.equal(beforeProjects.length, 2);
+  const preview = await (await fetch(base + '/api/studio/clean')).json();
+  assert.deepEqual(preview.drafts, ['outputs/reels/draft-reel'], 'GET only previews');
+  assert.ok(existsSync(join(root, 'outputs/reels/draft-reel/plan.json')), 'GET changes nothing');
 
-  const cleanRes = await fetch(base + '/api/studio/clean', {
-    method: 'POST',
-    headers: { origin: base }
-  });
-  assert.equal(cleanRes.status, 200);
-  const cleanData = await cleanRes.json();
-  assert.equal(cleanData.ok, true);
-  assert.equal(cleanData.cleanedProjects, 1);
-  assert.equal(cleanData.keptProjects, 1);
+  const res = await fetch(base + '/api/studio/clean', { method: 'POST', headers: { origin: base, 'x-dashboard-action': 'clean' } });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.cleanedProjects, 1);
+  assert.equal(data.keptProjects, 2);
+  assert.ok(existsSync(join(root, 'outputs/reels/recorded-reel/raw/take1.mov')), 'raw footage is never cleaned');
+  assert.ok(existsSync(join(root, data.trash, 'reels/draft-reel/plan.json')), 'draft is recoverable from the trash');
+  assert.deepEqual((await (await fetch(base + '/api/projects')).json()).map(p => p.id).sort(), ['completed-reel', 'recorded-reel']);
+});
 
-  const afterRes = await fetch(base + '/api/projects');
-  const afterProjects = await afterRes.json();
-  assert.equal(afterProjects.length, 1);
-  assert.equal(afterProjects[0].id, 'completed-reel');
+// Raw request: fetch() rewrites the Sec-Fetch-* headers a browser would send.
+const rawStatus = (base, path, method = 'GET', headers = {}) => new Promise((resolve, reject) => {
+  const req = request(base + path, { method, headers }, res => { res.resume(); resolve(res.statusCode); });
+  req.on('error', reject);
+  req.end();
+});
+
+test('clean studio cannot be triggered from another site', async t => {
+  const { root, put } = fixture(t);
+  put('outputs/reels/draft-reel/plan.json', { title: 'Draft reel' });
+  const base = await serverFixture(t, root);
+  const attempts = [
+    ['POST', {}],                                                                       // no Origin
+    ['POST', { origin: base }],                                                         // no custom header
+    ['POST', { origin: 'http://evil.example', 'x-dashboard-action': 'clean' }],
+    ['POST', { 'sec-fetch-site': 'cross-site', 'x-dashboard-action': 'clean' }],
+    ['GET', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' }],           // <img src=...>
+  ];
+  for (const [method, headers] of attempts) assert.equal(await rawStatus(base, '/api/studio/clean', method, headers), 403, `${method} ${JSON.stringify(headers)}`);
+  assert.ok(existsSync(join(root, 'outputs/reels/draft-reel/plan.json')));
+});
+
+test('other sites may link to the dashboard but not embed its media', async t => {
+  const { root, put } = fixture(t);
+  put('outputs/reels/demo/export/video.mp4', 'video');
+  const base = await serverFixture(t, root);
+  assert.equal(await rawStatus(base, '/', 'GET', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' }), 200);
+  assert.equal(await rawStatus(base, '/media/outputs/reels/demo/export/video.mp4', 'GET', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' }), 403);
+  assert.equal(await rawStatus(base, '/api/projects', 'GET', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' }), 403);
 });

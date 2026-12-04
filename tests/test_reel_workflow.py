@@ -153,33 +153,43 @@ class CombinedReelTests(unittest.TestCase):
         with patch.object(rw,'project',return_value=self.folder):
             with self.assertRaisesRegex(ValueError,'Hyperframes'): rw.render('test')
 
+    @patch('reel_workflow.probe', return_value={'duration': 2.0, 'width': 1080, 'height': 1920})
     @patch('reel_commands.inspect_source', return_value={'width': 1080, 'height': 1920, 'fps': '30/1', 'duration': 2, 'has_audio': True})
-    def test_init_fresh_wipes_previous_project_and_reviews(self, mock_inspect):
-        slug = 'test-fresh-reel'
-        dest = rw.project(slug)
-        if dest.exists(): shutil.rmtree(dest)
-        review_dir = rw.STUDIO / 'outputs/.workflow/reviews' / rw.PROJECT_KIND
-        review_dir.mkdir(parents=True, exist_ok=True)
-        review_file = review_dir / f'{slug}.json'
-        review_file.write_text('{"old":"review"}')
+    def test_init_fresh_replaces_project_safely(self, mock_inspect, mock_probe):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(rw, 'STUDIO', Path(tmp).resolve()):
+            slug, studio = 'test-fresh-reel', Path(tmp).resolve()
+            dest = rw.project(slug)
+            review_file = studio / 'outputs/.workflow/reviews' / rw.PROJECT_KIND / f'{slug}.json'
+            repo = Path(rw.__file__).resolve().parents[1]
+            for shared in ('.agents', 'assets'):  # mounted review template, styles
+                (studio / shared).symlink_to(repo / shared)
+            takes = studio / 'inputs' / 'takes'
+            takes.mkdir(parents=True)
+            (takes / '1.mp4').write_bytes(b'fake')
 
-        input_dir = rw.STUDIO / 'inputs' / 'test-fresh-dir'
-        input_dir.mkdir(parents=True, exist_ok=True)
-        (input_dir / '1.mp4').write_bytes(b'fake')
-        try:
-            rw.init(slug, 'test-fresh-dir', 'Test Fresh', fresh=True)
-            self.assertTrue(dest.exists())
-            self.assertFalse(review_file.exists())
+            rw.init(slug, 'takes', 'Test Fresh', fresh=True)
+            self.assertTrue((dest / 'plan.json').is_file())
             (dest / 'sentinel.txt').write_text('old work')
-            review_file.write_text('{"second":"review"}')
+            review_file.parent.mkdir(parents=True, exist_ok=True)
+            review_file.write_text('{"old":"review"}')
             with self.assertRaisesRegex(ValueError, 'Pass --fresh'):
-                rw.init(slug, 'test-fresh-dir', 'Test Fresh', fresh=False)
-            rw.init(slug, 'test-fresh-dir', 'Test Fresh', fresh=True)
+                rw.init(slug, 'takes', 'Test Fresh', fresh=False)
+
+            # bad new footage: the old project must survive untouched
+            (takes / 'take-1.mp4').write_bytes(b'duplicate take number')
+            with self.assertRaisesRegex(ValueError, 'same take number'):
+                rw.init(slug, 'takes', 'Test Fresh', fresh=True)
+            self.assertTrue((dest / 'sentinel.txt').is_file())
+            self.assertTrue(review_file.is_file())
+            (takes / 'take-1.mp4').unlink()
+
+            # good footage: replaced, and the old project plus its review land in the trash
+            rw.init(slug, 'takes', 'Test Fresh', fresh=True)
             self.assertFalse((dest / 'sentinel.txt').exists())
             self.assertFalse(review_file.exists())
-        finally:
-            if dest.exists(): shutil.rmtree(dest)
-            if review_file.exists(): review_file.unlink()
-            if input_dir.exists(): shutil.rmtree(input_dir)
+            trashed = list((studio / 'outputs/.workflow/trash').glob(f'*/{rw.PROJECT_KIND}/{slug}/sentinel.txt'))
+            self.assertEqual(len(trashed), 1)
+            self.assertEqual(len(list((studio / 'outputs/.workflow/trash').glob(f'*/{rw.PROJECT_KIND}/{slug}.review.json'))), 1)
+            self.assertFalse(any(p.name.endswith('.staging') for p in dest.parent.iterdir()))
 
 if __name__=='__main__': unittest.main()

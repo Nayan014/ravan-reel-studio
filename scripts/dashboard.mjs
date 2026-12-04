@@ -176,6 +176,11 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
     const host = req.headers.host || '';
     if (host !== `127.0.0.1:${req.socket.localPort}`) return finish(403, 'Local dashboard only');
     if (req.headers.origin && req.headers.origin !== `http://${host}`) return finish(403, 'Cross-origin request blocked');
+    // Browsers label every request with where it came from. Other sites may link to a page (a top-level GET
+    // navigation) but may not embed or call anything here: no <img>/<video>/fetch from a foreign page.
+    const site = req.headers['sec-fetch-site'];
+    const pageNavigation = req.headers['sec-fetch-mode'] === 'navigate' && ['GET', 'HEAD'].includes(req.method) && !req.url.startsWith('/api/');
+    if (site && !['same-origin', 'none'].includes(site) && !pageNavigation) return finish(403, 'Cross-site request blocked');
     try {
       const url = new URL(req.url, `http://${host}`);
       const uploadRoute = /^\/api\/projects\/(reels|ai-reels|videos|edits)\/([A-Za-z0-9_-]+)\/uploads\/([a-z]+)$/.exec(url.pathname);
@@ -332,12 +337,13 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
         return finish(405);
       }
       if (url.pathname === '/api/studio/clean') {
+        // GET only previews what would move. Moving needs a POST from this dashboard's own page: an explicit
+        // Origin plus a custom header, which a plain cross-site form, link or <img> cannot send.
         if (!['POST', 'GET'].includes(req.method)) return finish(405, 'POST or GET only');
-        if (req.method === 'POST') {
-          if (req.headers.origin && req.headers.origin !== `http://${host}`) return finish(403);
-        }
+        const dryRun = req.method === 'GET';
+        if (!dryRun && (req.headers.origin !== `http://${host}` || req.headers['x-dashboard-action'] !== 'clean')) return finish(403, 'Clean must come from the dashboard');
         try {
-          const result = cleanStudio(root);
+          const result = cleanStudio(root, { dryRun });
           res.setHeader('Content-Type', 'application/json');
           return finish(200, JSON.stringify(result));
         } catch (err) {

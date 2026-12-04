@@ -1,5 +1,5 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync, rmSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { effectsDir } from './skills-mount.mjs';
 
 export const mediaTypes = {
@@ -276,70 +276,62 @@ export function listProjects(root) {
   }).sort((a, b) => b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id));
 }
 
-export function cleanStudio(root) {
-  root = realpathSync(root);
-  const projects = listProjects(root);
-  let cleanedProjects = 0;
-  let keptProjects = 0;
+// Generated scratch: a video only here does not make a project worth keeping.
+const scratchDirs = new Set(['working', 'previews']);
 
-  for (const p of projects) {
-    const hasExports = Array.isArray(p.exports) && p.exports.length > 0;
-    const isCompleted = Boolean(p.primary || hasExports);
-    const folder = join(root, p.path);
-
-    if (isCompleted) {
-      keptProjects++;
-    } else {
-      try {
-        if (existsSync(folder) && realpathSync(folder).startsWith(root)) {
-          rmSync(folder, { recursive: true, force: true });
-          cleanedProjects++;
-        }
-      } catch (err) {
-        console.error(`Failed to clean ${p.path}:`, err);
-      }
-    }
+function keepsFootageOrExport(folder, depth = 0) {
+  if (depth === 0 && (existsSync(join(folder, 'export.json')) || existsSync(join(folder, 'export')))) return true;
+  let entries;
+  try { entries = readdirSync(folder, { withFileTypes: true }); } catch { return true; } // unreadable: never touch it
+  for (const e of entries) {
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) {
+      if (depth === 0 && scratchDirs.has(e.name)) continue;
+      if (depth < 6 && keepsFootageOrExport(join(folder, e.name), depth + 1)) return true;
+    } else if (video.test(e.name)) return true;
   }
+  return false;
+}
 
-  // Also purge any empty or incomplete draft directories across projectKinds
+/**
+ * Drafts that hold no recordings and no export: plan-only or scratch-only projects.
+ * Anything with raw footage, an export or an unreadable folder is kept.
+ */
+export function cleanCandidates(root) {
+  root = realpathSync(root);
+  const drafts = [], kept = [];
   for (const kind of projectKinds) {
     const parent = join(root, 'outputs', kind);
-    if (!existsSync(parent)) continue;
-    try {
-      if (lstatSync(parent).isSymbolicLink()) continue;
-    } catch { continue; }
-    try {
-      const entries = readdirSync(parent, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.isDirectory() && validId(entry.name)) {
-          const dirPath = join(parent, entry.name);
-          let hasVideo = false;
-          try {
-            const checkVideo = (dir, depth = 0) => {
-              if (depth > 4 || hasVideo) return;
-              const files = readdirSync(dir, { withFileTypes: true });
-              for (const f of files) {
-                if (f.isDirectory()) checkVideo(join(dir, f.name), depth + 1);
-                else if (video.test(f.name)) { hasVideo = true; return; }
-              }
-            };
-            checkVideo(dirPath);
-          } catch {}
-          if (!hasVideo) {
-            try {
-              rmSync(dirPath, { recursive: true, force: true });
-              cleanedProjects++;
-            } catch {}
-          }
-        }
-      }
-    } catch {}
+    try { if (lstatSync(parent).isSymbolicLink()) continue; } catch { continue; }
+    for (const entry of readdirSync(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !validId(entry.name)) continue;
+      const path = `outputs/${kind}/${entry.name}`;
+      (keepsFootageOrExport(join(root, path)) ? kept : drafts).push(path);
+    }
   }
+  return { drafts, kept };
+}
 
-  return {
-    ok: true,
-    cleanedProjects,
-    keptProjects,
-    message: `Studio cleaned! Purged ${cleanedProjects} incomplete project(s) and kept ${keptProjects} completed project(s).`
-  };
+/** Moves draft projects into outputs/.workflow/trash/<time>/ (recoverable); never deletes. */
+export function cleanStudio(root, { dryRun = false } = {}) {
+  root = realpathSync(root);
+  const { drafts, kept } = cleanCandidates(root);
+  if (dryRun || !drafts.length) {
+    return { ok: true, dryRun, drafts, keptProjects: kept.length, cleanedProjects: 0, trash: null,
+      message: drafts.length ? `${drafts.length} draft project(s) would move to the studio trash.` : 'Nothing to clean: every project has footage or an export.' };
+  }
+  const trash = `outputs/.workflow/trash/${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  const moved = [];
+  for (const path of drafts) {
+    const target = join(root, trash, relative('outputs', path));
+    try {
+      mkdirSync(dirname(target), { recursive: true });
+      renameSync(join(root, path), target);
+      moved.push(path);
+    } catch (err) {
+      console.error(`Failed to move ${path} to the trash:`, err);
+    }
+  }
+  return { ok: true, dryRun: false, drafts: moved, cleanedProjects: moved.length, keptProjects: kept.length, trash,
+    message: `Moved ${moved.length} draft project(s) to ${trash}. Projects with recordings or exports were kept.` };
 }

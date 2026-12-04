@@ -3,6 +3,19 @@
 
 export const BASE_CANVAS = { width: 1080, height: 1920 };
 
+// The dashboard's Content-Security-Policy (style-src 'self') blocks inline style attributes, so markup carries
+// `data-style` and this applies it through the CSSOM, which the policy allows.
+export function applyDataStyles(root) {
+  for (const el of root.querySelectorAll ? root.querySelectorAll('[data-style]') : []) el.style.cssText = el.dataset.style;
+  if (root.dataset?.style) root.style.cssText = root.dataset.style;
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  applyDataStyles(document);
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1) applyDataStyles(node);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
 export const PLATFORMS = {
   universal: {
     id: 'universal',
@@ -283,27 +296,27 @@ export function renderSafeAreaGuides(platform = 'universal', showGuides = true, 
   const spec = sa.spec;
 
   const profileGridHtml = (showProfileGrid && sa.profileGridTopPct) ? `
-    <div class="safe-profile-grid-crop" style="top:${sa.profileGridTopPct}%;height:${sa.profileGridHeightPct}%" title="Instagram 1:1 Profile Grid Crop (Center Square)">
+    <div class="safe-profile-grid-crop" data-style="top:${sa.profileGridTopPct}%;height:${sa.profileGridHeightPct}%" title="Instagram 1:1 Profile Grid Crop (Center Square)">
       <span class="safe-grid-label">1:1 Profile Grid Center Crop</span>
     </div>
   ` : '';
 
   return `
-    <div class="safe-guides-layer" style="--safe-color:${spec.accentColor}" aria-hidden="true">
+    <div class="safe-guides-layer" data-style="--safe-color:${spec.accentColor}" aria-hidden="true">
       <!-- Top restricted zone -->
-      <div class="safe-danger-zone top-zone" style="height:${sa.topPct}%">
+      <div class="safe-danger-zone top-zone" data-style="height:${sa.topPct}%">
         <span class="zone-label">⚠️ Top UI Danger Zone (${sa.topPx}px)</span>
       </div>
       <!-- Bottom restricted zone -->
-      <div class="safe-danger-zone bottom-zone" style="height:${sa.bottomPct}%">
+      <div class="safe-danger-zone bottom-zone" data-style="height:${sa.bottomPct}%">
         <span class="zone-label">⚠️ Bottom UI Danger Zone (${sa.bottomPx}px)</span>
       </div>
       <!-- Right action rail restricted zone -->
-      <div class="safe-danger-zone right-zone" style="top:${sa.topPct}%;bottom:${sa.bottomPct}%;width:${sa.rightPct}%">
+      <div class="safe-danger-zone right-zone" data-style="top:${sa.topPct}%;bottom:${sa.bottomPct}%;width:${sa.rightPct}%">
         <span class="zone-label vertical">⚠️ Action Rail (${sa.rightPx}px)</span>
       </div>
       <!-- Safe Content Box -->
-      <div class="safe-content-box" style="top:${sa.topPct}%;bottom:${sa.bottomPct}%;left:${sa.leftPct}%;right:${sa.rightPct}%">
+      <div class="safe-content-box" data-style="top:${sa.topPct}%;bottom:${sa.bottomPct}%;left:${sa.leftPct}%;right:${sa.rightPct}%">
         <span class="safe-box-tag">${spec.shortName} Safe Area (${sa.safeWidthPx}×${sa.safeHeightPx}px)</span>
         <div class="corner-bracket tl"></div>
         <div class="corner-bracket tr"></div>
