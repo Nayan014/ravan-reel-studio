@@ -2,14 +2,14 @@
 import { connectAiBrain } from './ai-brain.mjs';
 import { createServer } from 'node:http';
 import {createHash} from 'node:crypto';
-import { createReadStream, realpathSync, statSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createReadStream, realpathSync, statSync, readFileSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { basename, dirname, extname, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listProjects, mediaPath, mediaTypes, mediaUrl, effectPreviewMedia, setUploaded, uploadPlatforms, cleanStudio } from './dashboard-library.mjs';
+import { listProjects, mediaPath, mediaTypes, mediaUrl, effectPreviewMedia, setUploaded, uploadPlatforms, cleanStudio, writeFileAtomic } from './dashboard-library.mjs';
 import { effectsDir, effectsPython, MISSING_EFFECTS } from './skills-mount.mjs';
-import { readReview, submitReview, suggestedReview, reviewDocument, prepareReview, selectLighting } from './review-store.mjs';
+import { readReview, submitReview, suggestedReview, reviewDocument, prepareReview, selectLighting, ReviewError } from './review-store.mjs';
 import { audioCatalogue,libraryAudio,selectAudio,settingsAudioOptions,voicePreviewFile } from './audio-library.mjs';
 import { studioProject, openNativeStudio } from './native-studio.mjs';
 
@@ -92,81 +92,67 @@ export function getEffectsCatalogue(root = studioRoot) {
   return effects;
 }
 
-export async function selectEffect(root, kind, id, value) {
-  const planPath = join(root, 'outputs', kind, id, 'plan.json');
-  if (!existsSync(planPath)) throw new Error('Plan not found');
-  const plan = JSON.parse(readFileSync(planPath, 'utf8'));
-  const shot = plan.shots?.find(s => String(s.id) === String(value.scene));
-  if (!shot) throw new Error('Scene not found');
-  const catalogue = getEffectsCatalogue(root);
-  const venvPython = effectsPython(studioRoot);
-  const python = existsSync(venvPython) ? venvPython : (process.env.PYTHON || 'python3');
+const workflowPython = () => {
+  const venv = effectsPython(studioRoot);
+  return existsSync(venv) ? venv : (process.env.PYTHON || 'python3');
+};
 
-  if (value.effectId && value.effectId !== 'none') {
-    const item = catalogue.find(e => String(e.id) === String(value.effectId));
-    if (!item) throw new Error('Unknown effect');
-    const duration = shot.clip ? (shot.clip[1] - shot.clip[0]) : (shot.estimated_duration || 3);
-
-    let tailoredOptions = {};
-    try {
-      const { stdout } = await promisify(execFile)(python, ['-c', `
-import sys, json
-sys.path.insert(0, 'scripts')
-from effect_tailor import tailor_effect_options
-opts = tailor_effect_options(
-    effect_id_or_name=${JSON.stringify(value.effectId)},
-    speech=${JSON.stringify(shot.say || shot.expected_say || '')},
-    topic=${JSON.stringify(plan.title || '')},
-    creator=${JSON.stringify(plan.creator || 'Nayan')},
-    handle=${JSON.stringify(plan.handle || '@TechnoRavan')},
-    channel=${JSON.stringify(plan.channel || 'Techno Ravan')}
-)
-print(json.dumps(opts))
-`], { cwd: studioRoot });
-      tailoredOptions = JSON.parse(stdout.trim());
-    } catch (e) {
-      console.error('Error tailoring effect options:', e);
-    }
-
-    shot.vibha = {
-      status: 'selected',
-      category: item.category,
-      author: item.author,
-      effects: [{
-        id: String(item.id),
-        name: item.name,
-        category: item.category,
-        start: 0,
-        end: Math.round(duration * 100) / 100,
-        options: tailoredOptions
-      }]
-    };
-  } else {
-    shot.vibha = { status: 'none', effects: [] };
+// Run one reel_workflow.py command. It holds the project's lock, prints JSON, and reports failures as a JSON
+// line on stderr, which becomes the error shown in the review page.
+export async function runWorkflow(args, { timeout = 120000 } = {}) {
+  try {
+    const { stdout } = await promisify(execFile)(workflowPython(), ['scripts/reel_workflow.py', ...args],
+      { cwd: studioRoot, timeout, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8' });
+    return JSON.parse(stdout);
+  } catch (error) {
+    if (error.killed) throw new ReviewError(`The studio command did not finish within ${Math.round(timeout / 1000)} s.`, 504);
+    let message = error.message;
+    try { message = JSON.parse(String(error.stderr || '').trim().split('\n').at(-1)).error || message; } catch {}
+    throw new ReviewError(message, error instanceof SyntaxError ? 500 : 400);
   }
-  const current = JSON.parse(readFileSync(planPath, 'utf8'));
-  const currentShot = current.shots?.find(s => String(s.id) === String(value.scene));
-  if (!currentShot) throw new Error('The selected scene changed.');
-  currentShot.vibha = shot.vibha;
-  const pending = current.shots?.some(s => s.vibha?.status === 'pending');
-  if (!pending) {
-    current.visual_selection = current.shots.map(s => `Scene ${s.id}: ${s.vibha?.effects?.[0]?.name || 'none'}`).join('; ');
-  }
-  writeFileSync(planPath, JSON.stringify(current, null, 2) + '\n');
-  const projectDir = join(root, 'outputs', kind, id);
-  await promisify(execFile)(python, ['-c', `
-import sys, json
-sys.path.insert(0, 'scripts')
-from pathlib import Path
-from reel_workflow import make_html
-plan = json.loads(Path(r'${planPath}').read_text())
-make_html(Path(r'${projectDir}'), plan)
-`], { cwd: studioRoot });
-  return prepareReview(root, { kind, id, stage: readReview(root, kind, id).request.stage, document: readReview(root, kind, id).request.document });
 }
 
-export function createDashboard({ root = studioRoot, revealFolder = openFolder, revealFile = showFile, launchStudio = openNativeStudio } = {}) {
+export async function selectEffect(root, kind, id, value, workflow = runWorkflow) {
+  const { request, stale } = readReview(root, kind, id);
+  if (stale || request.id !== value?.requestId) throw new ReviewError('Reload the current review before changing effects.', 409);
+  if (!['reels', 'videos'].includes(kind)) throw new ReviewError('Effects are chosen in reel and video plans.');
+  if (typeof value.scene !== 'string' && typeof value.scene !== 'number') throw new ReviewError('Choose a scene.');
+  const effect = value.effectId && value.effectId !== 'none' ? String(value.effectId) : 'none';
+  await workflow(['select-effect', '--kind', kind, '--project', id, '--scene', String(value.scene), '--effect', effect]);
+  return prepareReview(root, { kind, id, stage: request.stage, document: request.document });
+}
+
+const PREVIEW_TIMEOUT = Number(process.env.STUDIO_PREVIEW_TIMEOUT_MS || 30 * 60 * 1000);
+
+// Reads a small JSON request body. Rejects with a status the caller can return.
+function readJson(req, limit = 32768) {
+  return new Promise((resolve, reject) => {
+    let length = 0; const chunks = [];
+    req.on('data', chunk => { length += chunk.length; if (length <= limit) chunks.push(chunk); });
+    req.on('error', reject);
+    req.on('end', () => {
+      if (length > limit) return reject(new ReviewError('Request is too large.', 413));
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { reject(new ReviewError('Send valid JSON.', 400)); }
+    });
+  });
+}
+
+export function createDashboard({ root = studioRoot, revealFolder = openFolder, revealFile = showFile, launchStudio = openNativeStudio, workflow = runWorkflow } = {}) {
   root = realpathSync(root);
+  // Preview frames after a plan approval: at most one job per project, stopped after PREVIEW_TIMEOUT, and its
+  // state is reported to the review page so a failure is visible instead of only in this terminal.
+  const previewJobs = new Map();
+  const startPreview = (kind, id) => {
+    const key = `${kind}/${id}`;
+    if (previewJobs.get(key)?.status === 'running') return;
+    const job = { status: 'running', startedAt: new Date().toISOString() };
+    previewJobs.set(key, job);
+    workflow(['preview', '--kind', kind, '--project', id], { timeout: PREVIEW_TIMEOUT })
+      .then(out => { prepareReview(root, { kind, id, stage: 'frames', document: out.review }); job.status = 'done'; })
+      .catch(error => { job.status = 'failed'; job.error = error.message; console.error(`Preview frames for ${key} failed: ${error.message}`); })
+      .finally(() => { job.finishedAt = new Date().toISOString(); });
+  };
   return createServer((req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
@@ -199,18 +185,15 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
         const [, kind, id, action] = reviewMatch;
         const sendJson = (status, data) => { res.setHeader('Content-Type', 'application/json'); finish(status, JSON.stringify(data)); };
         if (['GET', 'HEAD'].includes(req.method) && !action) {
-          try { sendJson(200, { ...readReview(root, kind, id), catalogue: audioCatalogue(), effectsCatalogue: getEffectsCatalogue(root), studioAvailable: Boolean(studioProject(root, kind, id)) }); }
+          try { sendJson(200, { ...readReview(root, kind, id), catalogue: audioCatalogue(), effectsCatalogue: getEffectsCatalogue(root), studioAvailable: Boolean(studioProject(root, kind, id)), previewJob: previewJobs.get(`${kind}/${id}`) || null }); }
           catch (error) { sendJson(error.status || 404, { error: error.message }); }
           return;
         }
         if (req.method !== 'POST' || !action) return finish(405);
         if (req.headers.origin !== `http://${host}` || req.headers['x-dashboard-action'] !== 'review' || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) return finish(403);
-        let length = 0, chunks = [];
-        req.on('data', chunk => { length += chunk.length; if (length <= 32768) chunks.push(chunk); });
-        req.on('end', async () => {
+        (async () => {
           try {
-            if (length > 32768) return sendJson(413, { error: 'Review submission is too large.' });
-            const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            const value = await readJson(req);
             let result;
             if (action === 'studio') {
               result = await launchStudio(root, kind, id);
@@ -221,44 +204,24 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
             } else if (action === 'lighting') {
               result = selectLighting(root, kind, id, value);
             } else if (action === 'effect') {
-              result = await selectEffect(root, kind, id, value);
+              result = await selectEffect(root, kind, id, value, workflow);
             } else {
               result = submitReview(root, kind, id, value);
-              if (value.action === 'approve') {
-                const currentReview = readReview(root, kind, id);
-                if (currentReview?.request?.stage === 'plan') {
-                  const planPath = join(root, 'outputs', kind, id, 'plan.json');
-                  if (existsSync(planPath)) {
-                    try {
-                      const plan = JSON.parse(readFileSync(planPath, 'utf8'));
-                      if (!plan.visual_selection) {
-                        plan.visual_selection = plan.shots?.map(s => `Scene ${s.id}: ${s.vibha?.effects?.[0]?.name || 'none'}`).join('; ') || 'Approved plan and visual choices';
-                        writeFileSync(planPath, JSON.stringify(plan, null, 2) + '\n');
-                      }
-                      const venvPython = effectsPython(studioRoot);
-                      const python = existsSync(venvPython) ? venvPython : (process.env.PYTHON || 'python3');
-                      execFile(python, ['scripts/reel_workflow.py', 'preview', '--kind', kind, '--project', id], { cwd: studioRoot }, (err, stdout) => {
-                        if (err) {
-                          console.error('Auto-preview error:', err);
-                        } else {
-                          try {
-                            const out = JSON.parse(stdout.trim());
-                            prepareReview(root, { kind, id, stage: 'frames', document: out.review });
-                          } catch (e) {
-                            console.error('Auto-preview parse error:', e);
-                          }
-                        }
-                      });
-                    } catch (e) {
-                      console.error('Auto-preview setup error:', e);
-                    }
+              if (value.action === 'approve' && ['reels', 'videos'].includes(kind) && readReview(root, kind, id)?.request?.stage === 'plan') {
+                const planPath = join(root, 'outputs', kind, id, 'plan.json');
+                if (existsSync(planPath)) {
+                  const plan = JSON.parse(readFileSync(planPath, 'utf8'));
+                  if (!plan.visual_selection) {
+                    plan.visual_selection = plan.shots?.map(s => `Scene ${s.id}: ${s.vibha?.effects?.[0]?.name || 'none'}`).join('; ') || 'Approved plan and visual choices';
+                    writeFileAtomic(planPath, JSON.stringify(plan, null, 2) + '\n');
                   }
+                  startPreview(kind, id);
                 }
               }
             }
             sendJson(200, result);
           } catch (error) { sendJson(error.status || 400, { error: error.message }); }
-        });
+        })();
         return;
       }
       if (url.pathname === '/api/settings') {
@@ -284,15 +247,8 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
           if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
             return finish(400);
           }
-          let length = 0, chunks = [];
-          req.on('data', chunk => { length += chunk.length; if (length <= 32768) chunks.push(chunk); });
-          req.on('end', () => {
-            if (length > 32768) {
-              res.setHeader('Content-Type', 'application/json');
-              return finish(413, JSON.stringify({ error: 'Settings payload is too large.' }));
-            }
+          readJson(req).then(value => {
             try {
-              const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
               const current = defaultSettings();
               const settingsPath = join(root, 'settings.json');
               if (existsSync(settingsPath)) {
@@ -324,13 +280,16 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
                   }
                 }
               }
-              writeFileSync(settingsPath, JSON.stringify(current, null, 2) + '\n');
+              writeFileAtomic(settingsPath, JSON.stringify(current, null, 2) + '\n');
               res.setHeader('Content-Type', 'application/json');
               return finish(200, JSON.stringify(current));
             } catch (error) {
               res.setHeader('Content-Type', 'application/json');
               return finish(400, JSON.stringify({ error: error.message || 'Invalid settings data.' }));
             }
+          }, error => {
+            res.setHeader('Content-Type', 'application/json');
+            finish(error.status || 400, JSON.stringify({ error: error.status === 413 ? 'Settings payload is too large.' : 'Invalid settings data.' }));
           });
           return;
         }
@@ -360,13 +319,7 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
         const project = listProjects(root).find(p => p.kind === match[1] && p.id === match[2]);
         if (!project) return finish(404, 'Project not found');
         if (action === 'reveal') {
-          let length = 0, chunks = [];
-          req.on('data', chunk => { length += chunk.length; if (length <= 32768) chunks.push(chunk); });
-          req.on('end', () => {
-            if (length > 32768) return finish(413, 'Request is too large.');
-            let value;
-            try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-            catch { return finish(400, 'Choose an exported video or cover.'); }
+          readJson(req).then(value => {
             if (typeof value?.path !== 'string' || !value.path) return finish(400, 'Choose an exported video or cover.');
             const file = [...project.exports, ...project.covers].find(f => f.path === value.path);
             if (!file) return finish(404, 'File not found in this project.');
@@ -377,7 +330,7 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
             const failed = 'Could not show the file in its folder on this device.';
             try { revealFile(path, error => finish(error ? 500 : 204, error ? failed : '')); }
             catch { finish(500, failed); }
-          });
+          }, error => finish(error.status === 413 ? 413 : 400, error.status === 413 ? 'Request is too large.' : 'Choose an exported video or cover.'));
           return;
         }
         const path = join(root, project.path);

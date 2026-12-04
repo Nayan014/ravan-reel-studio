@@ -21,7 +21,8 @@ def source_is_silent(path, clip):
         return True
     # Check the selected span, including very quiet speech. Noise needs a listening decision.
     result = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-ss", str(clip[0]), "-t", str(clip[1]-clip[0]),
-                             "-i", str(path), "-map", "0:a:0", "-af", "astats=reset=0", "-vn", "-f", "null", "-"], capture_output=True, text=True, check=True)
+                             "-i", str(path), "-map", "0:a:0", "-af", "astats=reset=0", "-vn", "-f", "null", "-"], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", check=True, timeout=600)
     peaks = re.findall(r"Peak level dB:\s*(\S+)", result.stderr)
     return bool(peaks) and all(peak == "-inf" for peak in peaks)
 
@@ -90,7 +91,7 @@ def audition(rw, slug, scene, line=None, delivery_file=None, confirmed_silent=Fa
     # Use the same checkout discovery as the bundled installer, including its optional existing installation.
     located = subprocess.check_output(
         ["node","--input-type=module","-e","import {voiceStudio} from './scripts/lib.mjs'; console.log(voiceStudio.dir())"],
-        cwd=STUDIO / "tools/techno-reel", text=True).strip()
+        cwd=STUDIO / "tools/techno-reel", text=True, encoding="utf-8", timeout=60).strip()
     studio = STUDIO / "tools/techno-reel" / located
     python = studio / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if not python.is_file():

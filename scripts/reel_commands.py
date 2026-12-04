@@ -7,7 +7,7 @@ import json
 import re
 import shutil
 from pathlib import Path
-from video_workflow import probe, digest, read_json, write_json, run, runtime
+from video_workflow import probe, digest, read_json, write_json, run, runtime, catalogue
 from media_profile import detect, profile,inspect_source
 from audio_library import defaults
 
@@ -175,6 +175,28 @@ def scenes(rw,slug,file):
     audio['sfx']=[cue for cue in audio.get('sfx',[]) if cue.get('scene') in unchanged]
     quality(folder,plan);write_json(folder/'plan.json',plan);rw.make_html(folder,plan)
     return {'project':slug,'stage':'analyze_speech','scenes':len(plan['shots'])}
+
+
+def select_effect(rw,slug,scene,effect_id):
+    """Choose one library effect (or none) for a scene, with options written for what is said there."""
+    folder,plan=rw.plan_at(slug)
+    shot=next((s for s in plan['shots'] if str(s['id'])==str(scene)),None)
+    if shot is None: raise ValueError('Scene not found.')
+    if effect_id and effect_id!='none':
+        item=catalogue().get(str(effect_id).lower())
+        if not item: raise ValueError('Unknown effect.')
+        from effect_tailor import tailor_effect_options
+        duration=shot['clip'][1]-shot['clip'][0] if shot.get('clip') else shot.get('estimated_duration') or 3
+        brand={key:plan[key] for key in ['creator','handle','channel'] if plan.get(key)}
+        options=tailor_effect_options(str(item['id']),speech=shot.get('say') or shot.get('expected_say',''),topic=plan.get('title',''),**brand)
+        shot['vibha']={'status':'selected','category':item['category'],'author':item['author'],
+                       'effects':[{'id':str(item['id']),'name':item['name'],'category':item['category'],'start':0,'end':round(duration,2),'options':options}]}
+    else:
+        shot['vibha']={'status':'none','effects':[]}
+    if not any((s.get('vibha') or {}).get('status')=='pending' for s in plan['shots']):
+        plan['visual_selection']='; '.join(f"Scene {s['id']}: {((s.get('vibha') or {}).get('effects') or [{}])[0].get('name','none')}" for s in plan['shots'])
+    write_json(folder/'plan.json',plan);rw.make_html(folder,plan)
+    return {'project':slug,'scene':str(scene),'vibha':shot['vibha']}
 
 
 def analyze(rw,slug):

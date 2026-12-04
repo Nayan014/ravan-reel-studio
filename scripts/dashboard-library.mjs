@@ -1,6 +1,20 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { effectsDir } from './skills-mount.mjs';
+
+// Readers (the agent, other dashboard tabs, Python commands) never see a half-written file.
+export function writeFileAtomic(path, text, options = {}) {
+  mkdirSync(dirname(path), { recursive: true });
+  const temp = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temp, text, { flag: 'wx', ...options });
+    renameSync(temp, path);
+  } catch (error) {
+    try { unlinkSync(temp); } catch {}
+    throw error;
+  }
+}
 
 export const mediaTypes = {
   '.html': 'text/html; charset=utf-8', '.json': 'application/json',

@@ -90,7 +90,7 @@ def managed_write(folder,path,text,manifest):
     name=path.relative_to(folder).as_posix();old=manifest.get(name)
     if path.exists() and (old is None or digest(path)!=old): return
     path.parent.mkdir(parents=True,exist_ok=True)
-    if not path.exists() or path.read_text()!=text: path.write_text(text)
+    if not path.exists() or path.read_text(encoding='utf-8')!=text: path.write_text(text,encoding='utf-8')
     manifest[name]=digest(path)
 
 
@@ -154,12 +154,12 @@ def build(folder,plan,final_media=None):
     audio_files = [mix]
     copy_changed(mix,hf/'assets/audio'/mix.name)
     audio_nodes = [f'<audio id="approved-mix" class="clip" src="assets/audio/{mix.name}" data-start="0" data-duration="{duration:.12f}" data-volume="1" data-track-index="40"></audio>']
-    index=hf/'index.html';text=index.read_text()
+    index=hf/'index.html';text=index.read_text(encoding='utf-8')
     block='<!-- STUDIO AUDIO START -->'+''.join(audio_nodes)+'<!-- STUDIO AUDIO END -->'
     if not re.search(r'<!-- STUDIO AUDIO START -->.*?<!-- STUDIO AUDIO END -->',text,re.S): raise ValueError('The authored index no longer has its managed audio section. Restore it before building.')
     updated=re.sub(r'<!-- STUDIO AUDIO START -->.*?<!-- STUDIO AUDIO END -->',lambda _:block,text,flags=re.S)
     old=digest(index)
-    if updated!=text: index.write_text(updated)
+    if updated!=text: index.write_text(updated,encoding='utf-8')
     if manifest.get('index.html')==old: manifest['index.html']=digest(index)
     write_json(manifest_file,manifest)
     return {'project':hf,'timeline':placed,'prepared':prepared,'audio':audio,'audio_files':audio_files,'frames':sum(r['frames'] for r in placed)}
@@ -198,6 +198,14 @@ def preview(slug):
     built=build(folder,plan);before=input_hash(folder);output=get_profile(plan);fps=float(rate(output['fps']))
     dest=folder/'previews'/uuid.uuid4().hex[:12];dest.mkdir(parents=True)
     scratch=folder/'working'/f'hf-preview-{dest.name}'
+    try:
+        return _preview_frames(rw,slug,folder,plan,built,before,output,fps,dest,scratch)
+    finally:
+        # The copied composition is only needed while frames are captured; the frames live in dest.
+        shutil.rmtree(scratch,ignore_errors=True)
+
+
+def _preview_frames(rw,slug,folder,plan,built,before,output,fps,dest,scratch):
     shutil.copytree(built['project'],scratch,ignore=shutil.ignore_patterns('.hyperframes','renders','node_modules'),copy_function=shutil.copyfile)
     details=[];global_times=[]
     for shot,row in zip(plan['shots'],built['timeline']):
@@ -211,12 +219,12 @@ def preview(slug):
             children.append(f'<img class="clip" data-start="{cuts[i]:.12f}" data-duration="{cuts[i+1]-cuts[i]:.12f}" data-track-index="0" src="{rel}">')
             when=row['start']+t;global_times.append(when)
             details.append({'id':f'{shot["id"]}@{t:.6f}','scene':shot['id'],'time':when,'local_time':t})
-        path=scratch/f'compositions/shot-{shot["id"]}.html';source=path.read_text()
+        path=scratch/f'compositions/shot-{shot["id"]}.html';source=path.read_text(encoding='utf-8')
         pattern=r'<video\b([^>]*\bsrc=["\']assets/media/'+re.escape(shot['id'])+r'\.mp4["\'][^>]*)>\s*</video>'
         replacement='<div id="media-'+shot['id']+'" style="position:absolute;inset:0">'+''.join(children)+'</div>'
         source,count=re.subn(pattern,lambda _:replacement,source)
         if not count: raise ValueError(f'Cannot map authored scene {shot["id"]} to its preview source. Preserve the managed video source path.')
-        path.write_text(source)
+        path.write_text(source,encoding='utf-8')
     captures=dest/'frames'
     wrapper=STUDIO/'tools/hyperframes/hyperframes.mjs'
     run(['node',wrapper,'snapshot',scratch,'--at',','.join(f'{t:.12f}' for t in global_times),'--no-end','--keep','--output',captures,'--json'],dest/'snapshot.log')
