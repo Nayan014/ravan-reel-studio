@@ -8,6 +8,9 @@ for all studio effects, eliminating generic template placeholders.
 import re
 from typing import Dict, Any, Optional
 
+# Used only when neither the plan nor settings.json names the creator.
+FALLBACK_CREATOR, FALLBACK_HANDLE, FALLBACK_CHANNEL = "Creator", "@yourchannel", "My Channel"
+
 def extract_numbers_and_keywords(speech: str, topic: str = ""):
     text = (speech + " " + topic).strip()
     
@@ -32,9 +35,9 @@ def tailor_effect_options(
     effect_id_or_name: str,
     speech: str = "",
     topic: str = "",
-    creator: str = "Nayan",
-    handle: str = "@TechnoRavan",
-    channel: str = "Techno Ravan",
+    creator: str = "",
+    handle: str = "",
+    channel: str = "",
     existing_options: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """Generate meaningful, contextual options for any effect."""
@@ -66,13 +69,13 @@ def tailor_effect_options(
             options.setdefault("sub", "Engineering|Architecture")
             options.setdefault("label", "System Architecture")
             options.setdefault("card_title", "Core Systems")
-            options.setdefault("event", f"{topic_clean or channel} · Engineering")
+            options.setdefault("event", f"{topic_clean or channel or FALLBACK_CHANNEL} · Engineering")
             
-        options.setdefault("name", creator or "Nayan")
-        options.setdefault("handle", handle or "@TechnoRavan")
+        options.setdefault("name", creator or FALLBACK_CREATOR)
+        options.setdefault("handle", handle or FALLBACK_HANDLE)
         options.setdefault("status_title", "Architecture")
         options.setdefault("card_stat", f"{num} YRS" if "year" in speech_clean.lower() else f"{num}X")
-        options.setdefault("media_tag", channel.upper() if channel else "TECHNO RAVAN")
+        options.setdefault("media_tag", (channel or FALLBACK_CHANNEL).upper())
         options.setdefault("song", "System Design")
         options.setdefault("day", "EXP")
         options.setdefault("date", num if num.isdigit() else "01")
@@ -153,13 +156,13 @@ def tailor_effect_options(
 
     # 16: reel-frame
     if name in ("16", "reel-frame"):
-        options.setdefault("text", handle or "@TechnoRavan")
+        options.setdefault("text", handle or FALLBACK_HANDLE)
         return options
 
     # 26: pastel-word
     if name in ("26", "pastel-word"):
         options.setdefault("text", "MOBILE" if "mobile" in speech_clean.lower() else "SYSTEMS")
-        options.setdefault("handle", handle or "@TechnoRavan")
+        options.setdefault("handle", handle or FALLBACK_HANDLE)
         return options
 
     # 27: check-pills, 40: apple-toggles

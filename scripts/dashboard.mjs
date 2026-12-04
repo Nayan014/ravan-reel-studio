@@ -28,32 +28,9 @@ const showFile = (path, done) => {
 };
 const pagePolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; frame-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+// The creator's own settings.json (saved from the dashboard) overrides these neutral defaults.
 export function defaultSettings() {
-  return {
-    channelName: 'Techno Ravan',
-    creatorName: 'Nayan',
-    niche: 'Developer Tutorials, AI Engineering, Full-Stack Architecture',
-    targetAudience: 'Developers, Software Engineers, AI Builders',
-    youtubeHandle: '@TechnoRavan',
-    instagramHandle: '@technoravan',
-    linkedinUrl: 'https://www.linkedin.com/in/nayanv',
-    bio: 'Bite-sized developer workflows, AI systems, and modern software engineering.',
-    primaryRatio: '9:16 (Portrait Reel)',
-    targetResolution: '4K UHD (2160x3840)',
-    targetFps: 60,
-    aesthetic: 'Developer Dark (Deep Slate, Clean Accents, Terminal Highlighting)',
-    preferredEffectCategory: 'Techno Ravan Effects',
-    tone: 'Direct, punchy, pragmatic, high developer empathy, zero fluff',
-    pacing: 'Fast hook in 0-3s, rapid transitions every 3-5s, code/terminal proof first',
-    noEmDashes: true,
-    callToAction: 'Follow @TechnoRavan for more developer systems',
-    defaultMusicMood: 'Tech Minimal / Coding Focus',
-    defaultMusicTrack: 'music-lofi',
-    defaultNarrationVoice: 'af_heart',
-    voiceDucking: '-18 dB during dialogue',
-    sfxStyle: 'Subtle mechanical clicks, terminal beeps, soft risers',
-    theme: 'system'
-  };
+  return JSON.parse(readFileSync(join(studioRoot, 'settings.example.json'), 'utf8'));
 }
 
 let warnedMissingEffects = false;

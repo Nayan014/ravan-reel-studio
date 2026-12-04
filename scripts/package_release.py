@@ -9,7 +9,7 @@ import shutil
 
 ROOT=Path(__file__).resolve().parents[1]
 ROOT_FILES={'.gitignore','.nvmrc','README.md','LICENSE','THIRD_PARTY_NOTICES.md','CONTRIBUTING.md',
-            'AGENTS.md','CLAUDE.md','GEMINI.md','SOURCE.json','package.json'}
+            'AGENTS.md','AI_SKILLS.md','CLAUDE.md','GEMINI.md','settings.example.json','package.json'}
 ROOT_DIRS={'.agents','.claude','.gemini','assets','dashboard','docs','examples','scripts','skills','tests','tools'}
 PRIVATE_DIRS={'.git','.venv','.cache','__pycache__','node_modules','inputs','outputs'}
 PRIVATE_DOCS={'intro-reel-plan.html','intro-reel-script.md','Intro_Reel_Shoot_Plan.pdf'}
@@ -91,7 +91,7 @@ def package(destination,root=ROOT):
     manifest={'project':'Ravan Reel Studio','repository_name':'ravan-reel-studio','source_bytes':size,
               'files':sorted(records,key=lambda r:r['path']),
               'excluded':'Private recordings, reference media and analysis, outputs, personal documents, environments, caches and credential files. Inspect source text separately before publishing.'}
-    (destination/'PUBLICATION_MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    (destination/'PUBLICATION_MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     return {'destination':str(destination),'files':len(records),'source_bytes':size,'manifest':str(destination/'PUBLICATION_MANIFEST.json')}
 
 
