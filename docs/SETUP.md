@@ -36,7 +36,7 @@ npm start
 
 Node.js with npm must be installed to invoke the command. Node 22.18+ runs directly; an older Node/npm installation uses an isolated Node 22 runtime selected through npm. Nothing upgrades global Node. The launcher then:
 
-1. Finds a compatible Python and ffmpeg/ffprobe; installs missing system tools through an available supported package manager.
+1. Finds a compatible Python and ffmpeg/ffprobe. If either is missing, it shows the package-manager command it would run and asks before installing anything system-wide (`npm start -- --yes` answers yes for unattended runs). An older Node is handled the same way: it asks before downloading Node 22 for the studio.
 2. Runs the existing reel setup to prepare the effects virtual environment and `faster-whisper`.
 3. Installs the pinned Hyperframes runtime when its dependency lock changes and locates/downloads Chrome/Chromium.
 4. Downloads and checks the default English CPU speech model, preferring its local cache on repeat runs.

@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {existsSync,lstatSync,mkdirSync,readFileSync,realpathSync,writeFileSync} from 'node:fs';
 import {delimiter,dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createInterface} from 'node:readline/promises';
 import {createDashboard,workspaceId} from './dashboard.mjs';
 import {installDemo} from './install-demo.mjs';
 import {connectAiBrain} from './ai-brain.mjs';
@@ -55,6 +56,18 @@ export function installPlan(platform,{python,ffmpeg},available,{rootUser=false}=
  throw Error('Install compatible Python3.12/3.13 and ffmpeg/ffprobe with your system package manager, then rerun npm start. See docs/SETUP.md.');
 }
 
+// Ask before changing anything outside this folder (system packages, a downloaded Node). --yes answers for
+// unattended runs; without a terminal to ask in, stop and say what to run instead.
+export async function askToInstall(reason,commands,{yes=false,input=process.stdin,output=process.stdout}={}){
+ const lines=commands.map(([cmd,args])=>`  ${[cmd,...args].join(' ')}`).join('\n');
+ output.write(`\n${reason}\n${lines}\n`);
+ if(yes)return true;
+ if(!input.isTTY)throw Error('Setup needs your permission for the commands above. Run them yourself, or rerun with: npm start -- --yes');
+ const prompt=createInterface({input,output});
+ try{return /^y(es)?$/i.test((await prompt.question('Run them now? [y/N] ')).trim());}
+ finally{prompt.close();}
+}
+
 function findPython(env,platform,venv){
  const check=['-c','import sys; sys.exit(0 if sys.version_info[:2] >= (3,10) else 1)'];
  const options=[...(existsSync(venv)?[[venv,[]]]:[]),...(platform==='win32'?[['py',['-3.13']],['py',['-3.12']],['py',['-3']]]:[['python3.12',[]],['python3.13',[]],['python3.11',[]],['python3.10',[]],['python3',[]]])];
@@ -71,10 +84,14 @@ function setupEnvironment(root,effects){
  return env;
 }
 
-export async function prepareWorkspace(root=ROOT,{log=console.log}={}){
+export const BRAIN_MISSING='The effects engine comes from the AI Brain, which is not mounted yet (see any [ai-brain] warning above). '+
+ 'If you can access github.com/Nayan014/ai-brain, clone it next to this folder as ../ai-brain or set AI_BRAIN_HOME to your copy, then rerun npm start. '+
+ MISSING_EFFECTS;
+
+export async function prepareWorkspace(root=ROOT,{log=console.log,yes=false,ask=askToInstall}={}){
  root=realpathSync(root);
  // The effects package comes from the AI Brain (mounted by connectAiBrain); its .venv and caches live there.
- const effects=effectsDir(root);if(!effects)throw Error(MISSING_EFFECTS);
+ const effects=effectsDir(root);if(!effects)throw Error(BRAIN_MISSING);
  const env=setupEnvironment(root,effects),platform=process.platform;
  const hf=join(root,'tools/hyperframes'),venv=join(effects,'.venv',platform==='win32'?'Scripts/python.exe':'bin/python');
  for(const name of ['.cache/start/hyperframes.sha256','tools/hyperframes/node_modules','tools/hyperframes/.cache'])safeDirectory(root,join(root,name));
@@ -83,7 +100,10 @@ export async function prepareWorkspace(root=ROOT,{log=console.log}={}){
  const missing={python:!python,ffmpeg:!probe('ffmpeg',['-version'],env)||!probe('ffprobe',['-version'],env)};
  log('[1/5] Checking Python and ffmpeg…');
  const available=new Set(['brew','winget','apt-get','sudo'].filter(cmd=>probe(cmd,['--version'],env)));
- for(const [command,args] of installPlan(platform,missing,available,{rootUser:process.getuid?.()===0}))await run(command,args,{root,env});
+ const plan=installPlan(platform,missing,available,{rootUser:process.getuid?.()===0});
+ if(plan.length&&!await ask(`Missing ${[missing.python&&'Python 3.10+',missing.ffmpeg&&'ffmpeg'].filter(Boolean).join(' and ')}. Setup can install it system-wide with:`,plan,{yes}))
+  throw Error('Nothing was installed. Install Python 3.12/3.13 and ffmpeg yourself (see docs/SETUP.md), then rerun npm start.');
+ for(const [command,args] of plan)await run(command,args,{root,env});
  python=findPython(env,platform,venv);
  if(!python||!probe('ffmpeg',['-version'],env)||!probe('ffprobe',['-version'],env))throw Error('Python or ffmpeg is still unavailable. Reopen your terminal after system installation and rerun npm start.');
  log('[2/5] Preparing the effects and speech environment…');
@@ -143,15 +163,18 @@ export async function launchDashboard({root=ROOT,port=Number(process.env.DASHBOA
 
 async function main(){
  connectAiBrain({wait:true});
- const args=process.argv.slice(2);if(args.some(arg=>arg!=='--no-open'))throw Error('Usage: npm start [-- --no-open]');
+ const args=process.argv.slice(2);if(args.some(arg=>!['--no-open','--yes'].includes(arg)))throw Error('Usage: npm start [-- --no-open] [--yes]');
+ const yes=args.includes('--yes');
  if(!supportedNode(process.version)){
   if(process.env.RAVAN_MANAGED_NODE)throw Error('Could not select Node22.18+. Install a supported Node version and rerun npm start.');
   const npm=process.env.npm_execpath;if(!npm)throw Error('Use npm start, or install Node22.18+ first.');
-  console.log('Preparing an isolated Node22 runtime; your global Node installation is unchanged…');
-  await run(process.execPath,[npm,'exec','--prefer-offline','--yes','--package=node@22','--','node',fileURLToPath(import.meta.url),...args],{env:{...process.env,RAVAN_MANAGED_NODE:'1'}});return;
+  const command=[process.execPath,[npm,'exec','--prefer-offline','--yes','--package=node@22','--','node',fileURLToPath(import.meta.url),...args]];
+  if(!await askToInstall(`Node ${process.version} is older than 22.18. Setup can download Node 22 for this studio only (your global Node stays as it is) with:`,[command],{yes}))
+   throw Error('Install Node 22.18 or newer, then rerun npm start.');
+  await run(...command,{env:{...process.env,RAVAN_MANAGED_NODE:'1'}});return;
  }
  console.log('Ravan Reel Studio · setup and launch\n');
- const prepared=await prepareWorkspace();
+ const prepared=await prepareWorkspace(ROOT,{yes});
  const result=await launchDashboard({root:prepared.root,open:!args.includes('--no-open')});
  console.log(`\n${result.reused?'Dashboard already running':'Dashboard ready'} · ${result.url}\n${result.server?'Keep this terminal open. Ctrl+C stops this dashboard.':'The existing dashboard was reused.'}`);
  if(result.server){const stop=()=>{result.server.closeAllConnections();result.server.close(()=>process.exit(0));};process.once('SIGINT',stop);process.once('SIGTERM',stop);}

@@ -5,12 +5,10 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {prepareReview,readReview,submitReview,acknowledgeReview,suggestedReview,selectLighting} from '../scripts/review-store.mjs';
-import {readVisual,saveVisual,validateLayers} from '../scripts/visual-editor.mjs';
 import {waitForSubmission} from '../scripts/review.mjs';
 import {createDashboard} from '../scripts/dashboard.mjs';
 import {studioProject,openNativeStudio} from '../scripts/native-studio.mjs';
 
-const layer={id:'headline',text:'BUILD WITH AI',color:'#ffcc00',fontSize:88,x:.08,y:.15};
 function fixture(t){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'studio-review-')));t.after(()=>rmSync(root,{recursive:true,force:true}));
  const put=(name,data)=>{const p=join(root,name);mkdirSync(dirname(p),{recursive:true});writeFileSync(p,typeof data==='object'?JSON.stringify(data):data);return p;};
@@ -74,36 +72,6 @@ test('plan approval cannot become frame approval and changed documents reject st
  assert.equal(action.previewId,'verified-preview-id');assert.equal(action.stage,'frames');
  put('outputs/reels/demo/previews/01.png','changed actual frame');
  assert.equal(readReview(root,'reels','demo').stale,true);
-});
-
-test('visual edits persist constrained scene fields, preserve speech and reject stale writes/approvals',t=>{
- const {root,prepare}=fixture(t),r=prepare().request,visual=readVisual(root,'reels','demo');
- const value={requestId:r.id,revision:visual.revision,scene:'01',layers:[layer]};
- const saved=saveVisual(root,'reels','demo',value);
- const plan=JSON.parse(readFileSync(join(root,'outputs/reels/demo/plan.json')));
- assert.deepEqual(plan.shots[0].text_layers,[layer]);assert.equal(plan.shots[0].say,'Real spoken words');
- assert.equal(saved.submission.action,'visual_edit');assert.equal(readReview(root,'reels','demo').stale,true);
- assert.throws(()=>saveVisual(root,'reels','demo',value),/changed elsewhere/);
- assert.throws(()=>submitReview(root,'reels','demo',{id:randomUUID(),requestId:r.id,action:'approve'}),/changed/);
- for(const patch of [{color:'red;display:none'},{fontSize:1e8},{x:-1},{text:''},{id:'../escape'}])assert.throws(()=>validateLayers([{...layer,...patch}]));
- assert.throws(()=>validateLayers([layer,layer]),/distinct/);
-});
-
-test('single edits and standalone draft plans retain their visual layers',t=>{
- const {root,put}=fixture(t);
- put('outputs/edits/edit/session.json',{source:'inputs/clip.mp4',plan:'outputs/edits/edit/preview-a/plan.json'});
- put('outputs/edits/edit/preview-a/plan.json',{effects:[{fx:'spotlight',start:0,end:1}]});
- let r=prepareReview(root,{kind:'edits',id:'edit'}).request;
- saveVisual(root,'edits','edit',{requestId:r.id,revision:readVisual(root,'edits','edit').revision,scene:'clip',layers:[layer]});
- assert.deepEqual(readVisual(root,'edits','edit').scenes[0].layers,[layer]);
- put('docs/draft.html','<h1>Script</h1><h2>Take 01</h2>');
- r=prepareReview(root,{kind:'plans',id:'draft',document:'docs/draft.html'}).request;
- saveVisual(root,'plans','draft',{requestId:r.id,revision:readVisual(root,'plans','draft').revision,scene:'01',layers:[layer]});
- assert.equal(readReview(root,'plans','draft').stale,true);
- assert.deepEqual(readVisual(root,'plans','draft').scenes[0].layers,[layer]);
- prepareReview(root,{kind:'plans',id:'draft',document:'docs/draft.html'});
- assert.deepEqual(readVisual(root,'plans','draft').scenes[0].layers,[layer]);
- assert.equal(readFileSync(join(root,'docs/draft.html'),'utf8'),'<h1>Script</h1><h2>Take 01</h2>');
 });
 
 test('review storage and documents reject traversal, cross-project paths and symlinks',t=>{

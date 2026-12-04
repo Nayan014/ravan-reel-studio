@@ -35,7 +35,9 @@ def warn(msg):
 
 
 def git(args, cwd, timeout=30):
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
+    # Never wait for a credential prompt nobody sees: a private or missing repo fails fast with git's message.
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False, env=env)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
