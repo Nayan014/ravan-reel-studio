@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Studio projects, review and approval for Nafay 3D's standalone video editor."""
 import argparse
-from contextlib import contextmanager
 import hashlib
 import html
 from importlib.metadata import version, PackageNotFoundError
@@ -15,7 +14,7 @@ import sys
 import tempfile
 import uuid
 
-from video_workflow import STUDIO, digest, probe, read_json, write_json, run, runtime, effects_root
+from video_workflow import STUDIO, digest, probe, read_json, write_json, run, runtime, effects_root, project_lock, cli
 from skills_mount import skill_dir, effects_runtime
 from media_profile import detect, profile, rate, validate_export, inspect_source
 
@@ -57,30 +56,9 @@ def load(slug):
     return folder,plan
 
 
-@contextmanager
 def operation(folder):
-    """Serialize writes and release the lock automatically if a process exits."""
-    stream = safe(folder/'.nafay.lock').open('a+b')
-    locked = False
-    try:
-        if os.name=='nt':
-            import msvcrt
-            stream.seek(0);stream.write(b'0');stream.flush();stream.seek(0)
-            msvcrt.locking(stream.fileno(),msvcrt.LK_NBLCK,1)
-        else:
-            import fcntl
-            fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        locked = True
-        yield
-    except BlockingIOError as error:
-        raise ValueError('Another operation is active for this project. Wait for it to finish.') from error
-    finally:
-        if locked:
-            if os.name=='nt':
-                stream.seek(0);msvcrt.locking(stream.fileno(),msvcrt.LK_UNLCK,1)
-            else:
-                fcntl.flock(stream,fcntl.LOCK_UN)
-        stream.close()
+    """Serialize writes; the lock is released automatically if a process exits."""
+    return project_lock(safe(folder/'.nafay.lock'))
 
 
 def styles():
@@ -125,7 +103,7 @@ def save_plan(folder,plan):
 
 def write_review(folder,plan):
     esc=html.escape
-    template=(skill_dir('wf-reel-plan',STUDIO)/'assets/review-template.html').read_text()
+    template=(skill_dir('wf-reel-plan',STUDIO)/'assets/review-template.html').read_text(encoding='utf-8')
     template=template.replace('Remotion graphic','Nafay graphics').replace('Vibha effect','Editor').replace('Remotion:</b>','Nafay:</b>')
     takes=[];rows=[]
     for shot in plan.get('shots',[]):
@@ -151,7 +129,7 @@ def write_review(folder,plan):
     port=os.environ.get('DASHBOARD_PORT','4173')
     if not port.isdigit():port='4173'
     template=template.replace('</main>',f'<p><a href="http://127.0.0.1:{port}/review/videos/{folder.name}">Open feedback and approval review</a></p></main>')
-    (folder/'review.html').write_text(template)
+    (folder/'review.html').write_text(template,encoding='utf-8')
 
 
 def initialize(slug,source,title):
@@ -496,8 +474,4 @@ def main():
 
 
 if __name__=='__main__':
-    try:
-        main()
-    except (ValueError,OSError,KeyError,TypeError) as error:
-        print(json.dumps({'error':str(error)},ensure_ascii=False),file=sys.stderr)
-        sys.exit(1)
+    cli(main)

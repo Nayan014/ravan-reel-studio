@@ -271,3 +271,30 @@ test('an export blocks only the preview it was rendered from, not a newer revisi
  assert.equal(prepare('frames').request.isExported,false,'a newer preview can be reviewed again');
  assert.equal(prepare().request.isExported,false,'a new plan revision can be reviewed again');
 });
+
+test('plan approval starts one tracked preview job and reports its failure to the review page',async t=>{
+ const {root,prepare}=fixture(t),r=prepare().request,calls=[];let fail;
+ const workflow=(args,options)=>{calls.push([args,options]);return new Promise((_,reject)=>{fail=reject;});};
+ const server=createDashboard({root,workflow});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
+ const base=`http://127.0.0.1:${server.address().port}`,headers={origin:base,'content-type':'application/json','x-dashboard-action':'review'};
+ const approve=await fetch(base+'/api/reviews/reels/demo/submit',{method:'POST',headers,body:JSON.stringify({id:randomUUID(),requestId:r.id,action:'approve'})});
+ assert.equal(approve.status,200);
+ assert.equal(calls.length,1);assert.deepEqual(calls[0][0],['preview','--kind','reels','--project','demo']);assert.ok(calls[0][1].timeout>0);
+ assert.equal((await (await fetch(base+'/api/reviews/reels/demo')).json()).previewJob.status,'running');
+ fail(new Error('Hyperframes is not installed.'));await new Promise(resolve=>setImmediate(resolve));
+ const job=(await (await fetch(base+'/api/reviews/reels/demo')).json()).previewJob;
+ assert.equal(job.status,'failed');assert.match(job.error,/not installed/);
+});
+
+test('effect choices go through the locked workflow command and reject stale reviews',async t=>{
+ const {root,prepare}=fixture(t),r=prepare().request,calls=[];
+ const workflow=async args=>{calls.push(args);return {};};
+ const server=createDashboard({root,workflow});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
+ const base=`http://127.0.0.1:${server.address().port}`,headers={origin:base,'content-type':'application/json','x-dashboard-action':'review'};
+ const send=body=>fetch(base+'/api/reviews/reels/demo/effect',{method:'POST',headers,body:JSON.stringify(body)});
+ assert.equal((await send({requestId:randomUUID(),scene:'01',effectId:'3'})).status,409);
+ assert.equal((await send({requestId:r.id,scene:'01',effectId:'3; rm -rf /'})).status,200);
+ assert.deepEqual(calls,[['select-effect','--kind','reels','--project','demo','--scene','01','--effect','3; rm -rf /']]);
+});

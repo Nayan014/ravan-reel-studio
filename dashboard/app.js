@@ -1,6 +1,6 @@
 // Adapted from Techno Reel by Nayan V. See LICENSE in this directory.
 import { captionSections, captionRows, formatCaption, writeCaptionClipboard } from './captions.mjs';
-import { initTheme, initSettingsModal } from './settings.mjs';
+import { initTheme, initSettingsModal, refreshLater } from './settings.mjs';
 import { PLATFORMS, getSafeArea, renderSafeAreaToolbar, renderSimulatedUI, renderSafeAreaGuides } from './safe-area.mjs';
 
 initTheme();
@@ -623,7 +623,7 @@ async function refresh() {
     connection.hidden = false;
     connection.textContent = 'Disconnected · retrying'; connection.className = 'error';
     if (!loaded && location.hash !== '#guide') app.innerHTML = '<div class="empty">Cannot read projects. Check the dashboard terminal. Retrying automatically…</div>';
-  } finally { setTimeout(refresh, 5000); }
+  } finally { refreshLater(refresh); }
 }
 window.addEventListener('hashchange', render);
 if (location.hash === '#guide') render();

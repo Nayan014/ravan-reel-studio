@@ -366,3 +366,14 @@ export function initSettingsModal() {
     }
   });
 }
+
+// Poll again in 5 s, but not while the tab is hidden: refresh as soon as it is shown again.
+export function refreshLater(refresh, delay = 5000) {
+  if (!document.hidden) return setTimeout(refresh, delay);
+  const wake = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', wake);
+    refresh();
+  };
+  document.addEventListener('visibilitychange', wake);
+}

@@ -192,4 +192,31 @@ class CombinedReelTests(unittest.TestCase):
             self.assertEqual(len(list((studio / 'outputs/.workflow/trash').glob(f'*/{rw.PROJECT_KIND}/{slug}.review.json'))), 1)
             self.assertFalse(any(p.name.endswith('.staging') for p in dest.parent.iterdir()))
 
+class SelectEffectTests(unittest.TestCase):
+    def test_select_effect_tailors_options_and_records_the_choice(self):
+        import reel_commands
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            plan={'title':'Ship 3 apps','channel':'Demo Channel','shots':[
+                {'id':'01','clip':[1,4.5],'say':'I shipped 3 apps this year','vibha':{'status':'pending','effects':[]}},
+                {'id':'02','say':'','vibha':{'status':'none','effects':[]}}]}
+            rw.write_json(folder/'plan.json',plan)
+            fake=type('rw',(),{'plan_at':staticmethod(lambda slug:(folder,rw.read_json(folder/'plan.json'))),
+                               'make_html':staticmethod(lambda f,p:None)})
+            effect=next(iter(rw.catalogue().values()))
+            result=reel_commands.select_effect(fake,'demo','01',str(effect['id']))
+            saved=rw.read_json(folder/'plan.json')
+            chosen=saved['shots'][0]['vibha']
+            self.assertEqual(chosen['status'],'selected')
+            self.assertEqual(chosen['effects'][0]['name'],effect['name'])
+            self.assertEqual(chosen['effects'][0]['end'],3.5)
+            self.assertIsInstance(chosen['effects'][0]['options'],dict)
+            self.assertIn(effect['name'],saved['visual_selection'])
+            self.assertEqual(result['vibha'],chosen)
+            with self.assertRaisesRegex(ValueError,'Unknown effect'):
+                reel_commands.select_effect(fake,'demo','01','3; rm -rf /')
+            with self.assertRaisesRegex(ValueError,'Scene not found'):
+                reel_commands.select_effect(fake,'demo','99','none')
+
+
 if __name__=='__main__': unittest.main()

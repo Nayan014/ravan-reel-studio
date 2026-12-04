@@ -13,7 +13,7 @@ def sync(composition):
     root=(STUDIO/'outputs/reels').resolve()
     project=next((p for p in [composition,*composition.parents] if p.parent==root and (p/'plan.json').is_file()),None)
     if project is None: return {'changed':False}
-    plan=read_json(project/'plan.json'); html=index.read_text()
+    plan=read_json(project/'plan.json'); html=index.read_text(encoding='utf-8')
     marker=re.compile(r'<!-- STUDIO TEXT START -->.*?<!-- STUDIO TEXT END -->',re.S)
     shots=[s for s in plan.get('shots',[]) if s.get('text_layers')]
     if not shots and not marker.search(html): return {'changed':False}
