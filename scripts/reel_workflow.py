@@ -32,35 +32,13 @@ CAMERAS = {'lean-in', 'locked-on', 'slow-push', 'over-the-shoulder-zoom'}
 
 
 def load_settings():
-    path = STUDIO / 'settings.json'
+    """Channel and brand settings: settings.example.json, overlaid by the creator's own settings.json."""
+    settings=json.loads((Path(__file__).resolve().parents[1]/'settings.example.json').read_text(encoding='utf-8'))
+    path=STUDIO/'settings.json'
     if path.exists():
-        try:
-            return json.loads(path.read_text('utf-8'))
-        except Exception:
-            pass
-    return {
-        'channelName': 'Techno Ravan',
-        'creatorName': 'Nayan',
-        'niche': 'Developer Tutorials, AI Engineering, Full-Stack Architecture',
-        'targetAudience': 'Developers, Software Engineers, AI Builders',
-        'youtubeHandle': '@TechnoRavan',
-        'instagramHandle': '@technoravan',
-        'linkedinUrl': 'https://www.linkedin.com/in/nayanv',
-        'bio': 'Bite-sized developer workflows, AI systems, and modern software engineering.',
-        'primaryRatio': '9:16 (Portrait Reel)',
-        'targetResolution': '4K UHD (2160x3840)',
-        'targetFps': 60,
-        'aesthetic': 'Developer Dark (Deep Slate, Clean Accents, Terminal Highlighting)',
-        'preferredEffectCategory': 'Techno Ravan Effects',
-        'tone': 'Direct, punchy, pragmatic, high developer empathy, zero fluff',
-        'pacing': 'Fast hook in 0-3s, rapid transitions every 3-5s, code/terminal proof first',
-        'noEmDashes': True,
-        'callToAction': 'Follow @TechnoRavan for more developer systems',
-        'defaultMusicMood': 'Tech Minimal / Coding Focus',
-        'voiceDucking': '-18 dB during dialogue',
-        'sfxStyle': 'Subtle mechanical clicks, terminal beeps, soft risers',
-        'theme': 'system'
-    }
+        try: settings.update(json.loads(path.read_text(encoding='utf-8')))
+        except (OSError,ValueError): pass
+    return settings
 
 
 def project(slug):
@@ -187,11 +165,11 @@ def _init_build(slug,title,files,ids,infos,expected,dest,work):
                       'vibha':{'status':'pending','effects':[]},'remotion':{'status':'pending'}})
     settings = load_settings()
     plan={'version':1,'project_type':'video' if PROJECT_KIND=='videos' else 'reel','slug':slug,'title':title,
-          'channel': settings.get('channelName', 'Techno Ravan'),
-          'creator': settings.get('creatorName', 'Nayan'),
-          'handle': settings.get('youtubeHandle', '@TechnoRavan'),
-          'niche': settings.get('niche', 'Developer Tutorials, AI Engineering, Full-Stack Architecture'),
-          'tone': settings.get('tone', 'Direct, punchy, pragmatic, high developer empathy, zero fluff'),
+          'channel': settings.get('channelName', ''),
+          'creator': settings.get('creatorName', ''),
+          'handle': settings.get('youtubeHandle', ''),
+          'niche': settings.get('niche', ''),
+          'tone': settings.get('tone', ''),
           'language':'en','style':'flat','palette':'clay',
           'visual_selection':None,'shots':shots}
     from reel_commands import upgrade
@@ -596,7 +574,7 @@ def make_html(folder,plan,output=None,images=None):
     reference=plan.get('reference_style')
     if reference:
         takes.append('<aside><h3>Reference style · '+esc(str(reference['name']))+'</h3><p>'+esc(str(reference['summary']))+'</p><p>Style notes guide the proposed treatments below. Review their actual appearance in your preview frames.</p></aside>')
-    result=template.replace('{{TITLE}}',esc(plan['title'])).replace('{{CHANNEL}}',esc(plan.get('channel','Techno Ravan')))
+    result=template.replace('{{TITLE}}',esc(plan['title'])).replace('{{CHANNEL}}',esc(plan.get('channel','')))
     if plan.get('renderer') != 'nafay':
         options = read_json(STUDIO/'assets/styles/studio-lighting.json')
         config = plan.get('lighting') or {}

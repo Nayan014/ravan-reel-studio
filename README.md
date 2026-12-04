@@ -149,8 +149,6 @@ It finds the brain (`$AI_BRAIN_HOME`, `../ai-brain` or a clone in `.ai-brain/`),
 
 **Tool-owned skills** stay with their bundled tools and are not mounted: the Techno Reel kit's skills in [tools/techno-reel/.claude/skills](tools/techno-reel/.claude/skills) and the original Nafay editor skill at [tools/nafay-video-editor/SKILL.md](tools/nafay-video-editor/SKILL.md).
 
-The dashboard and review pages also load the AI Brain DevBar from the brain console (`:4999`) when it is running.
-
 ## 📁 Project structure
 
 ```
@@ -191,7 +189,7 @@ macOS on Apple Silicon is validated; Linux and Windows are unverified end to end
 | Contribution | Credit |
 | :--- | :--- |
 | **Original effects engine & catalogue** | [Vibha Ramprakash — claude-video-effects](https://github.com/Vibha-Ramprakash/claude-video-effects) |
-| **Guided workflows, review studio & DevBar** | [Techno Ravan (Nayan Vekariya)](https://github.com/Nayan014) |
+| **Guided workflows & review studio** | [Techno Ravan (Nayan Vekariya)](https://github.com/Nayan014) |
 | **Dashboard & Remotion kit** | [Techno Reel by Nayan V.](https://github.com/Nayan014/techno-reel) |
 | **7 Motion graphics styles** | [Nafay 3D](https://nafay3d.com/) · [YouTube](https://www.youtube.com/@nafay3d) |
 | **HTML finishing and Studio editor** | [Hyperframes by HeyGen](https://github.com/heygen-com/hyperframes) |

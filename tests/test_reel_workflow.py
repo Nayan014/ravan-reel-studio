@@ -202,7 +202,7 @@ class SelectEffectTests(unittest.TestCase):
                 {'id':'02','say':'','vibha':{'status':'none','effects':[]}}]}
             rw.write_json(folder/'plan.json',plan)
             fake=type('rw',(),{'plan_at':staticmethod(lambda slug:(folder,rw.read_json(folder/'plan.json'))),
-                               'make_html':staticmethod(lambda f,p:None)})
+                               'make_html':staticmethod(lambda f,p:None),'load_settings':staticmethod(lambda:{})})
             effect=next(iter(rw.catalogue().values()))
             result=reel_commands.select_effect(fake,'demo','01',str(effect['id']))
             saved=rw.read_json(folder/'plan.json')

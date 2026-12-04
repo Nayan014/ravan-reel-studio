@@ -61,16 +61,16 @@ const SETTINGS_MODAL_HTML = `
           </div>
           <div class="form-group">
             <label for="set-creatorName">Creator name</label>
-            <input type="text" id="set-creatorName" name="creatorName" placeholder="e.g. Nayan">
+            <input type="text" id="set-creatorName" name="creatorName" placeholder="e.g. Alex">
             <small>Your name or handle for host attribution.</small>
           </div>
           <div class="form-group">
             <label for="set-youtubeHandle">YouTube handle</label>
-            <input type="text" id="set-youtubeHandle" name="youtubeHandle" placeholder="e.g. @TechnoRavan">
+            <input type="text" id="set-youtubeHandle" name="youtubeHandle" placeholder="e.g. @yourchannel">
           </div>
           <div class="form-group">
             <label for="set-instagramHandle">Instagram handle</label>
-            <input type="text" id="set-instagramHandle" name="instagramHandle" placeholder="e.g. @technoravan">
+            <input type="text" id="set-instagramHandle" name="instagramHandle" placeholder="e.g. @yourchannel">
           </div>
           <div class="form-group full-width">
             <label for="set-linkedinUrl">LinkedIn profile URL</label>
@@ -141,7 +141,7 @@ const SETTINGS_MODAL_HTML = `
           </div>
           <div class="form-group full-width">
             <label for="set-callToAction">Default Call to Action (CTA)</label>
-            <input type="text" id="set-callToAction" name="callToAction" placeholder="Follow @TechnoRavan for more developer systems">
+            <input type="text" id="set-callToAction" name="callToAction" placeholder="e.g. Follow for more">
           </div>
           <div class="form-group full-width checkbox-group">
             <label class="checkbox-label">

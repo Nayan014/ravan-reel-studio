@@ -32,15 +32,15 @@ def upgrade(folder,plan,settings=None):
 
 
 def draft(rw,slug,file,fresh=False):
-    data=read_json(Path(file))
+    data=read_json(Path(file));settings=rw.load_settings()
     if rw.project(slug).exists() and not fresh:
         raise ValueError('Project already exists. Pass --fresh to start a clean new project, or resume or attach takes instead.')
     shots=data.get('shots',[])
     if not shots or not data.get('title'): raise ValueError('Draft needs a title and shots with expected_say.')
     plan={'version':1,'pipeline_version':2,'renderer':'hyperframes','caption_engine':'hyperframes','phase':'draft',
           'project_type':'video' if rw.PROJECT_KIND=='videos' else 'reel','target_duration':data.get('target_duration'),'sections':data.get('sections',[]),
-          'slug':slug,'title':data['title'],'idea':data.get('idea',''),'channel':data.get('channel','Techno Ravan'),
-          'language':data.get('language','en'),'style':'flat','palette':'clay','visual_selection':None,'audio':defaults(rw.load_settings()),'shots':[]}
+          'slug':slug,'title':data['title'],'idea':data.get('idea',''),'channel':data.get('channel',settings.get('channelName','')),
+          'language':data.get('language','en'),'style':'flat','palette':'clay','visual_selection':None,'audio':defaults(settings),'shots':[]}
     for i,item in enumerate(shots):
         if not isinstance(item.get('expected_say'),str) or not item['expected_say'].strip(): raise ValueError('Each scene needs the intended spoken script.')
         plan['shots'].append({'id':f'{i+1:02d}','expected_say':item['expected_say'],'say':'','words':[],
@@ -187,7 +187,9 @@ def select_effect(rw,slug,scene,effect_id):
         if not item: raise ValueError('Unknown effect.')
         from effect_tailor import tailor_effect_options
         duration=shot['clip'][1]-shot['clip'][0] if shot.get('clip') else shot.get('estimated_duration') or 3
-        brand={key:plan[key] for key in ['creator','handle','channel'] if plan.get(key)}
+        settings=rw.load_settings()
+        brand={'creator':plan.get('creator') or settings.get('creatorName',''),'handle':plan.get('handle') or settings.get('youtubeHandle',''),
+               'channel':plan.get('channel') or settings.get('channelName','')}
         options=tailor_effect_options(str(item['id']),speech=shot.get('say') or shot.get('expected_say',''),topic=plan.get('title',''),**brand)
         shot['vibha']={'status':'selected','category':item['category'],'author':item['author'],
                        'effects':[{'id':str(item['id']),'name':item['name'],'category':item['category'],'start':0,'end':round(duration,2),'options':options}]}

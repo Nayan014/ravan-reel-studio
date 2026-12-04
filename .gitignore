@@ -18,6 +18,8 @@ references/*
 *.p12
 *.pfx
 credentials.json
+# Your channel and brand settings, saved by the dashboard. settings.example.json holds the defaults.
+/settings.json
 service-account*.json
 docs/local/
 docs/intro-reel-plan.html

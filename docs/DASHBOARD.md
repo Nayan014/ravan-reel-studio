@@ -11,6 +11,8 @@ For a safe example, run `npm run demo` in another terminal. The pre-rendered syn
 The dashboard needs **Node 22.18 or newer**. It uses built-in Node libraries: no `npm install`,
 Python, ffmpeg, voice engine, or Remotion setup is needed for viewing existing work.
 
+Open **Studio Settings** first and enter your channel name, handles and tone: new projects, captions and effect text use them. They are saved to `settings.json` in the studio folder, which stays on your machine (git-ignored); `settings.example.json` holds the neutral defaults.
+
 Under **Studio Settings → Audio & Sound**, preview a background track or choose **No background music**. Play the same line in each local Kokoro voice to choose your English narrator. **Save Settings** applies both choices to newly created Reels and YouTube projects. Each project keeps its choices and has its own scene audio review.
 
 If another dashboard is using the default port, set `DASHBOARD_PORT` before starting.
@@ -91,7 +93,7 @@ The dashboard's layout and server patterns are adapted from
 [Techno Reel](https://github.com/Nayan014/techno-reel) by Nayan V. Its MIT notice is preserved
 in `dashboard/LICENSE`. Effects originate from
 [Vibha Ramprakash's video effects](https://github.com/Vibha-Ramprakash/claude-video-effects),
-with the existing notices in `.agents/skills/effects/LICENSE` and `SOURCE.json`.
+with their notices in the effects package (`LICENSE` and `SOURCE.md`, mounted at `.agents/skills/effects/`).
 This dashboard does not change the licences of the renderers, media, fonts, or dependencies.
 
 The studio dashboard is separate from the bundled renderer dashboard. Existing workflow formats,
