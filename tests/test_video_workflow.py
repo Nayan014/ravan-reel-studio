@@ -302,5 +302,41 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('spoken_text', result)
 
 
+class SharedHelperTests(unittest.TestCase):
+    def test_write_json_leaves_no_temp_file_and_survives_a_failed_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'plan.json'
+            workflow.write_json(path, {'v': 1})
+            with self.assertRaises(TypeError):
+                workflow.write_json(path, {'v': object()})
+            self.assertEqual(workflow.read_json(path), {'v': 1})
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ['plan.json'])
+
+    def test_project_lock_refuses_a_second_writer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / 'locks/reels-demo.lock'
+            with workflow.project_lock(lock):
+                with self.assertRaisesRegex(ValueError, 'Another operation'):
+                    with workflow.project_lock(lock):
+                        pass
+            with workflow.project_lock(lock):
+                pass
+
+    def test_cli_reports_unexpected_errors_as_json(self):
+        import contextlib, io
+        def broken():
+            return 1 / 0
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as stop:
+            workflow.cli(broken)
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn('ZeroDivisionError', json.loads(stderr.getvalue())['error'])
+
+    def test_run_stops_a_hung_tool(self):
+        with patch.object(workflow, 'effects_root', return_value=Path(tempfile.gettempdir())):
+            with self.assertRaisesRegex(ValueError, 'did not finish'):
+                workflow.run([sys.executable, '-c', 'import time; time.sleep(5)'], timeout=0.5)
+
+
 if __name__ == '__main__':
     unittest.main()

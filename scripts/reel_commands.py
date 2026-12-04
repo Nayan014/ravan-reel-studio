@@ -3,12 +3,11 @@ import copy
 import math
 import os
 import tempfile
-import json
 import re
 import shutil
 from pathlib import Path
-from video_workflow import probe, digest, read_json, write_json, run, runtime
-from media_profile import detect, profile,inspect_source
+from video_workflow import probe, digest, read_json, write_json, run, runtime, catalogue
+from media_profile import detect, inspect_source
 from audio_library import defaults
 
 
@@ -32,15 +31,15 @@ def upgrade(folder,plan,settings=None):
 
 
 def draft(rw,slug,file,fresh=False):
-    data=read_json(Path(file))
+    data=read_json(Path(file));settings=rw.load_settings()
     if rw.project(slug).exists() and not fresh:
         raise ValueError('Project already exists. Pass --fresh to start a clean new project, or resume or attach takes instead.')
     shots=data.get('shots',[])
     if not shots or not data.get('title'): raise ValueError('Draft needs a title and shots with expected_say.')
     plan={'version':1,'pipeline_version':2,'renderer':'hyperframes','caption_engine':'hyperframes','phase':'draft',
           'project_type':'video' if rw.PROJECT_KIND=='videos' else 'reel','target_duration':data.get('target_duration'),'sections':data.get('sections',[]),
-          'slug':slug,'title':data['title'],'idea':data.get('idea',''),'channel':data.get('channel','Techno Ravan'),
-          'language':data.get('language','en'),'style':'flat','palette':'clay','visual_selection':None,'audio':defaults(rw.load_settings()),'shots':[]}
+          'slug':slug,'title':data['title'],'idea':data.get('idea',''),'channel':data.get('channel',settings.get('channelName','')),
+          'language':data.get('language','en'),'style':'flat','palette':'clay','visual_selection':None,'audio':defaults(settings),'shots':[]}
     for i,item in enumerate(shots):
         if not isinstance(item.get('expected_say'),str) or not item['expected_say'].strip(): raise ValueError('Each scene needs the intended spoken script.')
         plan['shots'].append({'id':f'{i+1:02d}','expected_say':item['expected_say'],'say':'','words':[],
@@ -175,6 +174,30 @@ def scenes(rw,slug,file):
     audio['sfx']=[cue for cue in audio.get('sfx',[]) if cue.get('scene') in unchanged]
     quality(folder,plan);write_json(folder/'plan.json',plan);rw.make_html(folder,plan)
     return {'project':slug,'stage':'analyze_speech','scenes':len(plan['shots'])}
+
+
+def select_effect(rw,slug,scene,effect_id):
+    """Choose one library effect (or none) for a scene, with options written for what is said there."""
+    folder,plan=rw.plan_at(slug)
+    shot=next((s for s in plan['shots'] if str(s['id'])==str(scene)),None)
+    if shot is None: raise ValueError('Scene not found.')
+    if effect_id and effect_id!='none':
+        item=catalogue().get(str(effect_id).lower())
+        if not item: raise ValueError('Unknown effect.')
+        from effect_tailor import tailor_effect_options
+        duration=shot['clip'][1]-shot['clip'][0] if shot.get('clip') else shot.get('estimated_duration') or 3
+        settings=rw.load_settings()
+        brand={'creator':plan.get('creator') or settings.get('creatorName',''),'handle':plan.get('handle') or settings.get('youtubeHandle',''),
+               'channel':plan.get('channel') or settings.get('channelName','')}
+        options=tailor_effect_options(str(item['id']),speech=shot.get('say') or shot.get('expected_say',''),topic=plan.get('title',''),**brand)
+        shot['vibha']={'status':'selected','category':item['category'],'author':item['author'],
+                       'effects':[{'id':str(item['id']),'name':item['name'],'category':item['category'],'start':0,'end':round(duration,2),'options':options}]}
+    else:
+        shot['vibha']={'status':'none','effects':[]}
+    if not any((s.get('vibha') or {}).get('status')=='pending' for s in plan['shots']):
+        plan['visual_selection']='; '.join(f"Scene {s['id']}: {((s.get('vibha') or {}).get('effects') or [{}])[0].get('name','none')}" for s in plan['shots'])
+    write_json(folder/'plan.json',plan);rw.make_html(folder,plan)
+    return {'project':slug,'scene':str(scene),'vibha':shot['vibha']}
 
 
 def analyze(rw,slug):

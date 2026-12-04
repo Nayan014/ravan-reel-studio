@@ -12,11 +12,11 @@ from pathlib import Path
 import re
 import shutil
 import time
-import subprocess
 import sys
 import uuid
 
-from video_workflow import digest, probe, run, runtime, effects_root, read_json, write_json, catalogue
+from contextlib import nullcontext
+from video_workflow import digest, probe, run, runtime, effects_root, read_json, write_json, catalogue, project_lock, cli
 from skills_mount import skill_dir
 from text_layers import validate_layers, render_layers
 from studio_lighting import lighting_effect, validate_lighting, shot_lighting
@@ -31,35 +31,13 @@ CAMERAS = {'lean-in', 'locked-on', 'slow-push', 'over-the-shoulder-zoom'}
 
 
 def load_settings():
-    path = STUDIO / 'settings.json'
+    """Channel and brand settings: settings.example.json, overlaid by the creator's own settings.json."""
+    settings=json.loads((Path(__file__).resolve().parents[1]/'settings.example.json').read_text(encoding='utf-8'))
+    path=STUDIO/'settings.json'
     if path.exists():
-        try:
-            return json.loads(path.read_text('utf-8'))
-        except Exception:
-            pass
-    return {
-        'channelName': 'Techno Ravan',
-        'creatorName': 'Nayan',
-        'niche': 'Developer Tutorials, AI Engineering, Full-Stack Architecture',
-        'targetAudience': 'Developers, Software Engineers, AI Builders',
-        'youtubeHandle': '@TechnoRavan',
-        'instagramHandle': '@technoravan',
-        'linkedinUrl': 'https://www.linkedin.com/in/nayanv',
-        'bio': 'Bite-sized developer workflows, AI systems, and modern software engineering.',
-        'primaryRatio': '9:16 (Portrait Reel)',
-        'targetResolution': '4K UHD (2160x3840)',
-        'targetFps': 60,
-        'aesthetic': 'Developer Dark (Deep Slate, Clean Accents, Terminal Highlighting)',
-        'preferredEffectCategory': 'Techno Ravan Effects',
-        'tone': 'Direct, punchy, pragmatic, high developer empathy, zero fluff',
-        'pacing': 'Fast hook in 0-3s, rapid transitions every 3-5s, code/terminal proof first',
-        'noEmDashes': True,
-        'callToAction': 'Follow @TechnoRavan for more developer systems',
-        'defaultMusicMood': 'Tech Minimal / Coding Focus',
-        'voiceDucking': '-18 dB during dialogue',
-        'sfxStyle': 'Subtle mechanical clicks, terminal beeps, soft risers',
-        'theme': 'system'
-    }
+        try: settings.update(json.loads(path.read_text(encoding='utf-8')))
+        except (OSError,ValueError): pass
+    return settings
 
 
 def project(slug):
@@ -158,7 +136,7 @@ def init(slug, folder, title, script_html=None, fresh=False):
     if not files: raise ValueError('No recorded takes found.')
     expected=[]
     if script_html:
-        parser=ScriptLines(); parser.feed(Path(script_html).read_text()); expected=parser.lines
+        parser=ScriptLines(); parser.feed(Path(script_html).read_text(encoding='utf-8')); expected=parser.lines
         if len(expected)!=len(files): raise ValueError('Script scene count does not match the take count; map the takes manually first.')
     ids=[]
     for f in files:
@@ -186,11 +164,11 @@ def _init_build(slug,title,files,ids,infos,expected,dest,work):
                       'vibha':{'status':'pending','effects':[]},'remotion':{'status':'pending'}})
     settings = load_settings()
     plan={'version':1,'project_type':'video' if PROJECT_KIND=='videos' else 'reel','slug':slug,'title':title,
-          'channel': settings.get('channelName', 'Techno Ravan'),
-          'creator': settings.get('creatorName', 'Nayan'),
-          'handle': settings.get('youtubeHandle', '@TechnoRavan'),
-          'niche': settings.get('niche', 'Developer Tutorials, AI Engineering, Full-Stack Architecture'),
-          'tone': settings.get('tone', 'Direct, punchy, pragmatic, high developer empathy, zero fluff'),
+          'channel': settings.get('channelName', ''),
+          'creator': settings.get('creatorName', ''),
+          'handle': settings.get('youtubeHandle', ''),
+          'niche': settings.get('niche', ''),
+          'tone': settings.get('tone', ''),
           'language':'en','style':'flat','palette':'clay',
           'visual_selection':None,'shots':shots}
     from reel_commands import upgrade
@@ -591,11 +569,11 @@ def make_html(folder,plan,output=None,images=None):
         labels=['Scene / timing','What I say','Picture / source','CC on screen','Effects']
         rows.append('<tr>'+''.join(f'<td data-label="{label}">{value}</td>' for label,value in zip(labels,cells))+'</tr>')
         previous=shot
-    template=(skill_dir('wf-reel-plan',STUDIO)/'assets/review-template.html').read_text()
+    template=(skill_dir('wf-reel-plan',STUDIO)/'assets/review-template.html').read_text(encoding='utf-8')
     reference=plan.get('reference_style')
     if reference:
         takes.append('<aside><h3>Reference style · '+esc(str(reference['name']))+'</h3><p>'+esc(str(reference['summary']))+'</p><p>Style notes guide the proposed treatments below. Review their actual appearance in your preview frames.</p></aside>')
-    result=template.replace('{{TITLE}}',esc(plan['title'])).replace('{{CHANNEL}}',esc(plan.get('channel','Techno Ravan')))
+    result=template.replace('{{TITLE}}',esc(plan['title'])).replace('{{CHANNEL}}',esc(plan.get('channel','')))
     if plan.get('renderer') != 'nafay':
         options = read_json(STUDIO/'assets/styles/studio-lighting.json')
         config = plan.get('lighting') or {}
@@ -638,7 +616,7 @@ def make_html(folder,plan,output=None,images=None):
     if not port.isdigit(): port='4173'
     review_url=f'http://127.0.0.1:{port}/review/{folder.parent.name}/{folder.name}'
     result=result.replace('</main>',f'<p><a href="{html.escape(review_url)}">Open interactive review · script, scene and frame feedback and approval</a></p></main>')
-    output.write_text(result)
+    output.write_text(result,encoding='utf-8')
     return output
 
 
@@ -673,11 +651,20 @@ def main():
         p=sub.add_parser(name);p.add_argument('--project',required=True)
         if name=='approve': p.add_argument('--preview-id',required=True);p.add_argument('--message',required=True)
     p=sub.add_parser('scenes');p.add_argument('--project',required=True);p.add_argument('--file',required=True)
+    p=sub.add_parser('select-effect');p.add_argument('--project',required=True);p.add_argument('--scene',required=True);p.add_argument('--effect',required=True,help="Effect id, or 'none'")
     for command in sub.choices.values():
         command.add_argument('--kind',choices=['reels','videos'],default='reels')
     args=parser.parse_args()
     global PROJECT_KIND
     PROJECT_KIND=args.kind
+    # One writer per project: the agent, the dashboard's auto-preview and the review page can all start commands.
+    slug=getattr(args,'project',None)
+    guard=project_lock(STUDIO/'outputs/.workflow/locks'/f'{args.kind}-{slug}.lock') if slug and args.cmd!='status' else nullcontext()
+    with guard: result=dispatch(args)
+    print(json.dumps(result,indent=2))
+
+
+def dispatch(args):
     if args.cmd=='list': result={'folders':inputs()}
     elif args.cmd=='doctor': result=doctor()
     elif args.cmd=='init': result=init(args.project,args.folder,args.title,args.script_html,fresh=args.fresh)
@@ -694,6 +681,9 @@ def main():
     elif args.cmd=='scenes':
         import reel_commands
         result=reel_commands.scenes(sys.modules[__name__],args.project,args.file)
+    elif args.cmd=='select-effect':
+        import reel_commands
+        result=reel_commands.select_effect(sys.modules[__name__],args.project,args.scene,args.effect)
     elif args.cmd=='audition':
         from narration import audition
         result=audition(sys.modules[__name__],args.project,args.scene,args.line,args.delivery,args.confirm_no_speech)
@@ -726,11 +716,9 @@ def main():
             record=result['preview']
             result.update(stage=plan.get('phase'),output_profile=plan.get('output_profile'),quality_choice_required=not bool(plan.get('output_profile')),reference_selection=plan.get('reference_selection'),reference_style=plan.get('reference_style'))
             if record:result['preview']={k:record.get(k) for k in ['id','review','mix_sample','output_profile']};result['preview']['frames']=len(record.get('frame_details',[]))
-    print(json.dumps(result,indent=2))
+    return result
 
 
 if __name__=='__main__':
     sys.modules['reel_workflow']=sys.modules[__name__]
-    try: main()
-    except (ValueError,KeyError,FileNotFoundError,TypeError) as e:
-        print(json.dumps({'error':str(e)}),file=sys.stderr);sys.exit(1)
+    cli(main)

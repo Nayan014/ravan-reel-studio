@@ -8,9 +8,7 @@ as well as resolution-scaled video formats (e.g. 2160x3840 4K).
 
 import argparse
 import json
-import math
-import sys
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Union
 
 # Base canvas reference for standard vertical short-form video
 BASE_WIDTH = 1080

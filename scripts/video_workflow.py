@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local helpers for the agent-led video-edit workflow. No model API is required."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import math
@@ -9,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import uuid
 from fractions import Fraction
 from datetime import datetime, timezone
@@ -24,10 +26,65 @@ IMAGE_TYPES = {'.jpg', '.jpeg', '.png', '.webp'}
 
 
 def write_json(path, value):
+    """Write atomically. A unique temp name keeps two processes from swapping in each other's half-written file."""
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix('.tmp')
-    temp.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
-    temp.replace(path)
+    fd, temp = tempfile.mkstemp(prefix=f'.{path.name}.', suffix='.tmp', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            stream.write(json.dumps(value, indent=2) + '\n')
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
+
+
+@contextmanager
+def project_lock(lock_file, busy='Another operation is active for this project. Wait for it to finish.'):
+    """Hold an exclusive lock for one project. The OS releases it if the process dies."""
+    lock_file = Path(lock_file)
+    lock_file.parent.mkdir(parents=True, exist_ok=True)
+    stream = lock_file.open('a+b')
+    locked = False
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            stream.seek(0); stream.write(b'0'); stream.flush(); stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        locked = True
+        yield
+    except (BlockingIOError, PermissionError) as error:
+        if locked:
+            raise
+        raise ValueError(busy) from error
+    finally:
+        if locked:
+            if os.name == 'nt':
+                stream.seek(0); msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(stream, fcntl.LOCK_UN)
+        stream.close()
+
+
+def cli(main):
+    """Run a command-line entry point so every failure ends as one JSON error line on stderr."""
+    try:
+        code = main()
+    except KeyboardInterrupt:
+        print(json.dumps({'error': 'Stopped.'}), file=sys.stderr)
+        sys.exit(130)
+    except SystemExit:
+        raise
+    except (ValueError, OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        print(json.dumps({'error': str(error)}, ensure_ascii=False), file=sys.stderr)
+        sys.exit(1)
+    except Exception as error:  # a bug: still answer in JSON so the agent and dashboard can show it
+        print(json.dumps({'error': f'Unexpected {type(error).__name__}: {error}'}, ensure_ascii=False), file=sys.stderr)
+        sys.exit(1)
+    sys.exit(code or 0)
 
 
 def read_json(path):
@@ -59,11 +116,20 @@ def runtime():
     return path
 
 
-def run(command, log=None):
+COMMAND_TIMEOUT = float(os.environ.get('STUDIO_COMMAND_TIMEOUT', 4 * 3600))
+
+
+def run(command, log=None, timeout=None):
+    """Run a tool and return its stdout. A hung tool is stopped after `timeout` seconds (STUDIO_COMMAND_TIMEOUT by default)."""
     env = os.environ.copy()
     env['MPLCONFIGDIR'] = str(effects_root() / '.cache/matplotlib')
     env['PIP_CACHE_DIR'] = str(effects_root() / '.cache/pip')
-    result = subprocess.run([str(x) for x in command], capture_output=True, text=True, env=env)
+    command = [str(x) for x in command]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                env=env, timeout=timeout or COMMAND_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError(f'{Path(command[0]).name} did not finish within {int(error.timeout)} s and was stopped.') from error
     if log:
         log.write_text(result.stdout + '\n' + result.stderr, encoding='utf-8')
     if result.returncode:
@@ -72,7 +138,7 @@ def run(command, log=None):
 
 
 def probe(path):
-    data = json.loads(run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', path]))
+    data = json.loads(run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', path], timeout=120))
     stream = next((s for s in data['streams'] if s['codec_type'] == 'video'
                    and not s.get('disposition', {}).get('attached_pic')), None)
     if stream is None:
@@ -538,23 +604,19 @@ def main():
             command.add_argument('--preview-id', required=True)
             command.add_argument('--message', required=True)
     args = parser.parse_args()
-    try:
-        if args.command == 'start': result = start()
-        elif args.command == 'lighting-preview': result = lighting_preview(args.source, args.plan)
-        elif args.command == 'select': result = select(args.number)
-        elif args.command == 'analyze': result = analyze(args.session, args.transcribe)
-        elif args.command == 'recommend': result = recommend(args.session, args.file)
-        elif args.command == 'choose': result = choose(args.session, args.effect_id)
-        elif args.command == 'preview': result = preview(args.session, args.plan, args.width)
-        elif args.command == 'approve': result = approve(args.session, args.preview_id, args.message)
-        elif args.command == 'render': result = render(args.session)
-        else: result = load_session(args.session)[1]
-        print(json.dumps(result, indent=2))
-    except (ValueError, OSError, KeyError, TypeError) as exc:
-        print(json.dumps({'error': str(exc)}), file=sys.stderr)
-        return 1
+    if args.command == 'start': result = start()
+    elif args.command == 'lighting-preview': result = lighting_preview(args.source, args.plan)
+    elif args.command == 'select': result = select(args.number)
+    elif args.command == 'analyze': result = analyze(args.session, args.transcribe)
+    elif args.command == 'recommend': result = recommend(args.session, args.file)
+    elif args.command == 'choose': result = choose(args.session, args.effect_id)
+    elif args.command == 'preview': result = preview(args.session, args.plan, args.width)
+    elif args.command == 'approve': result = approve(args.session, args.preview_id, args.message)
+    elif args.command == 'render': result = render(args.session)
+    else: result = load_session(args.session)[1]
+    print(json.dumps(result, indent=2))
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    cli(main)

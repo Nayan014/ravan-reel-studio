@@ -61,8 +61,3 @@ export async function selectAudio(root,kind,id,value,action){
   return prepareReview(root,{kind,id,stage:action==='voice'?'plan':state.request.stage,document:state.request.document});
  }finally{selecting.delete(key);}
 }
-
-// Keep the existing music-only interface for other dashboard integrations.
-export function selectMusic(root,kind,id,value) {
- return selectAudio(root,kind,id,value,'music');
-}

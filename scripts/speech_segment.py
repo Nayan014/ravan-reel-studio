@@ -1,11 +1,11 @@
 """Optional uncertain-segment pass. Saves candidates without changing approved speech."""
 import argparse
 from pathlib import Path
-from video_workflow import read_json,write_json,run,runtime,digest
-from reel_workflow import plan_at
+from video_workflow import read_json,write_json,run,runtime,digest,cli
+import reel_workflow
 
 def segment(slug,scene,start,end):
-    folder,plan=plan_at(slug);shot=next((s for s in plan['shots'] if s['id']==scene),None)
+    folder,plan=reel_workflow.plan_at(slug);shot=next((s for s in plan['shots'] if s['id']==scene),None)
     if not shot or not 0<=start<end:raise ValueError('Choose an uncertain source-time interval and valid scene.')
     # Only a flagged low-confidence span may trigger another model pass.
     cache=read_json(folder/'working/analysis'/f'{shot["source_sha256"]}.speech.json')
@@ -20,7 +20,13 @@ def segment(slug,scene,start,end):
     run([runtime(),Path(__file__).with_name('speech_batch.py'),manifest],dest/'batch.log')
     return {'candidate':str(output),'source_offset':start,'next':'Listen and compare candidate timings offset by source_offset. This does not modify the plan.'}
 
-if __name__=='__main__':
+def main():
     import json
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--project',required=True);p.add_argument('--scene',required=True);p.add_argument('--start',type=float,required=True);p.add_argument('--end',type=float,required=True)
-    a=p.parse_args();print(json.dumps(segment(a.project,a.scene,a.start,a.end)))
+    p.add_argument('--kind',choices=['reels','videos'],default='reels')
+    a=p.parse_args();reel_workflow.PROJECT_KIND=a.kind
+    print(json.dumps(segment(a.project,a.scene,a.start,a.end)))
+
+
+if __name__=='__main__':
+    cli(main)

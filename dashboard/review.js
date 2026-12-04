@@ -1,4 +1,4 @@
-import { initTheme, initSettingsModal } from './settings.mjs';
+import { initTheme, initSettingsModal, refreshLater } from './settings.mjs';
 import { PLATFORMS, getSafeArea, renderSafeAreaToolbar, renderSimulatedUI, renderSafeAreaGuides } from './safe-area.mjs';
 
 initTheme();
@@ -509,9 +509,11 @@ function render() {
     statusMsg = 'Content changed. Publish a fresh review before approval.';
   } else if (isExported) {
     statusMsg = '✓ Final release exported and ready. You can watch the full video above.';
+  } else if (isApproved && r.stage !== 'frames' && state.previewJob?.status === 'failed') {
+    statusMsg = `Preview frames could not be generated: ${state.previewJob.error || 'unknown error'}. Ask the editing agent to run the preview again.`;
   } else if (isApproved) {
     statusMsg = r.stage === 'frames'
-      ? '✓ Final plan approved! Rendering 4K release export. This page updates automatically.'
+      ? '✓ Final plan approved! Rendering the release export. This page updates automatically.'
       : '✓ Initial plan approved! Generating actual preview frames and effects. This page updates automatically.';
   } else if (pending.length) {
     statusMsg = `${pending.length} feedback item(s) submitted for the editing agent.`;
@@ -586,7 +588,7 @@ async function refresh() {
     $('review-status').textContent = error.message;
     controls();
   } finally {
-    setTimeout(refresh, 5000);
+    refreshLater(refresh);
   }
 }
 

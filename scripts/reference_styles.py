@@ -5,11 +5,10 @@ import json
 import math
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-from video_workflow import STUDIO, digest, probe, read_json, effects_root
+from video_workflow import STUDIO, digest, probe, read_json, effects_root, cli
 
 VERSION = 1
 VIDEO_TYPES = {'.mp4', '.mov', '.m4v', '.mkv', '.avi', '.webm', '.mts', '.m2ts'}
@@ -79,9 +78,9 @@ def library():
 
 def ffmpeg(arguments, folder):
     log = folder / 'sampling.log'
-    with log.open('w') as stream:
+    with log.open('w', encoding='utf-8') as stream:
         result = subprocess.run(['ffmpeg', '-nostdin', '-y', '-v', 'error', *map(str, arguments)],
-                                cwd=folder, stdout=subprocess.DEVNULL, stderr=stream)
+                                cwd=folder, stdout=subprocess.DEVNULL, stderr=stream, timeout=3600)
     if result.returncode:
         raise ValueError('Reference sampling failed. See ' + str(log))
 
@@ -128,7 +127,7 @@ def prepare(name):
             "fps=4,scale=320:-2,select='gt(scene,0.28)',metadata=print:file=cuts.txt",
             '-f', 'null', '-'], folder)
     cut_file = folder / 'cuts.txt'
-    cut_text = cut_file.read_text() if cut_file.exists() else ''
+    cut_text = cut_file.read_text(encoding='utf-8') if cut_file.exists() else ''
     cuts = [float(value) for value in re.findall(r'pts_time:([0-9.]+)', cut_text)]
     cuts = sorted(set(value for value in cuts if 0 < value < scan_duration))
     moments = [duration * fraction for fraction in (.08, .35, .65, .9)]
@@ -204,7 +203,7 @@ def save_profile(name, file):
         notes += f'## {key.capitalize()}\n\n{patterns[key]}\n\n'
     notes += '## Evidence\n\n' + ''.join(f'- {item["time"]:.2f}s — {item["observation"]}\n' for item in evidence)
     notes += '\n## Coverage\n\n' + profile['coverage'] + '\n'
-    safe_path(folder/'notes.md').write_text(notes)
+    safe_path(folder/'notes.md').write_text(notes, encoding='utf-8')
     write_json(safe_path(folder/'profile.json'), profile)
     return {'status': 'style_saved', 'name': name, 'summary': profile['summary'],
             'profile': str(folder/'profile.json'), 'notes': str(folder/'notes.md')}
@@ -232,8 +231,8 @@ def use_style(kind, slug, name=None):
         target.mkdir(parents=True, exist_ok=True)
         # Snapshot the style, not the reference footage. External library edits cannot change approval.
         write_json(safe_path(target/'profile.json'), profile)
-        notes = safe_path(cached/'notes.md').read_text()
-        safe_path(target/'notes.md').write_text(notes)
+        notes = safe_path(cached/'notes.md').read_text(encoding='utf-8')
+        safe_path(target/'notes.md').write_text(notes, encoding='utf-8')
         plan['reference_style'] = {'name': name, 'source_sha256': sha, 'summary': profile['summary'],
                                    'profile_sha256': digest(target/'profile.json'),
                                    'profile': (target/'profile.json').relative_to(folder).as_posix(),
@@ -277,8 +276,4 @@ def main():
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except (ValueError, OSError, KeyError, TypeError) as error:
-        print(json.dumps({'error': str(error)}), file=sys.stderr)
-        sys.exit(1)
+    cli(main)

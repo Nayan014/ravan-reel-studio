@@ -1,16 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, openSync, readSync, closeSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { existsSync, openSync, readSync, closeSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {fileURLToPath} from 'node:url';
-import { mediaPath, mediaUrl, listProjects, validId, effectPreviewMedia } from './dashboard-library.mjs';
+import { mediaPath, mediaUrl, listProjects, validId, effectPreviewMedia, writeFileAtomic } from './dashboard-library.mjs';
 import { skillDir } from './skills-mount.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
+// Review pages poll every few seconds. Rehash a file only when its size, inode or modification time changes.
+const digests = new Map();
 function hashFile(path) {
+  const info=statSync(path),key=`${info.size}:${info.mtimeMs}:${info.ino}`,known=digests.get(path);
+  if(known?.key===key) return known.value;
   const value=createHash('sha256'),buffer=Buffer.alloc(1024*1024),fd=openSync(path,'r');
   try { let length; while((length=readSync(fd,buffer,0,buffer.length,null))>0) value.update(buffer.subarray(0,length)); }
   finally { closeSync(fd); }
-  return value.digest('hex');
+  const result=value.digest('hex');
+  digests.set(path,{key,value:result});
+  return result;
 }
 const parse = path => JSON.parse(readFileSync(path, 'utf8'));
 const inside = (base, path) => path.startsWith(base + sep);
@@ -48,10 +54,7 @@ function location(root, kind, id) {
 }
 
 function save(path, data) {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(temp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  renameSync(temp, path);
+  writeFileAtomic(path, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
 }
 
 // Draft plans may live in docs/ before recordings have been imported into a project.
@@ -70,7 +73,7 @@ export function reviewDocument(root, name) {
 
 function context(root, kind, id, stage, document) {
   const files = [], add = name => {
-    try { const path = mediaPath(root, name); files.push([name, hash(readFileSync(path))]); return parse(path); }
+    try { const path = mediaPath(root, name); files.push([name, hashFile(path)]); return parse(path); }
     catch { return null; }
   };
   let title = id.replace(/[-_]/g, ' '), scenes = [], previewId = null, frames = [], outputProfile=null, audio=null, sourceProfiles=[], referenceStyle=null, audioReview=null, comparison=null, projectLighting=null, renderer=null, isExported = false, exportInfo = null;
@@ -137,7 +140,7 @@ function context(root, kind, id, stage, document) {
           const file=join(path,entry.name);
           if(entry.isDirectory())track(file);
           else if(entry.isFile()&&/\.(html|css|m?js|json|py|onnx|tflite|png|jpe?g|svg|webp|ttf|mp4|mov|m4v|mkv|avi|webm)$/i.test(entry.name)){
-            const signature=/\.(html|css|m?js|json|py|svg|ttf)$/i.test(entry.name)?hash(readFileSync(file)):`${lstatSync(file).size}:${lstatSync(file).mtimeMs}`;
+            const signature=/\.(html|css|m?js|json|py|svg|ttf)$/i.test(entry.name)?hashFile(file):`${lstatSync(file).size}:${lstatSync(file).mtimeMs}`;
             files.push([slash(relative(root,file)),signature]);
           }
         }
@@ -145,13 +148,13 @@ function context(root, kind, id, stage, document) {
       for(const dir of ['hyperframes','hyperframes-4k','raw','assets'])track(join(root,base,dir));
       if(plan.pipeline_version===2){
         for(const name of ['scripts/reel_workflow.py','scripts/reel_pipeline.py','scripts/media_profile.py','scripts/audio_library.py','scripts/narration.py','assets/audio/catalogue.json']){
-          const path=join(bundled,name);files.push([`engine:${name}`,hash(readFileSync(path))]);
+          const path=join(bundled,name);files.push([`engine:${name}`,hashFile(path)]);
         }
         for(const name of ['scripts','fonts','models'])track(join(skillDir(bundled,'effects'),name));
         const catalogue=JSON.parse(readFileSync(join(bundled,'assets/audio/catalogue.json'),'utf8')).entries;
         for(const ident of [plan.audio?.music,...(plan.audio?.sfx||[]).map(c=>c.sound)].filter(Boolean)){
           const item=catalogue.find(t=>t.id===ident);
-          if(item){const path=join(bundled,item.file);files.push([`audio:${ident}`,hash(readFileSync(path))]);}
+          if(item){const path=join(bundled,item.file);files.push([`audio:${ident}`,hashFile(path)]);}
         }
       }
     }
@@ -236,7 +239,7 @@ function context(root, kind, id, stage, document) {
         const name = isAbsolute(p) ? slash(relative(root, p)) : p.startsWith('outputs/') ? p : `${base}/${p}`;
         if (!name.startsWith(base + '/')) throw new ReviewError('Preview frame is outside this project.');
         const path = mediaPath(root, name);
-        files.push([name, hash(readFileSync(path))]);
+        files.push([name, hashFile(path)]);
         const detail=preview.frame_details?.find(f=>f.file===p);
         return { url: mediaUrl(name), name: name.slice(base.length + 1),id:detail?.id||name.slice(base.length+1),scene:detail?.scene||'',time:detail?.time??null };
       });
@@ -246,7 +249,7 @@ function context(root, kind, id, stage, document) {
   if (document) {
     const path = reviewDocument(root, document);
     if (kind !== 'plans' && !document.startsWith(`outputs/${kind}/${id}/`)) throw new ReviewError('Choose a document inside this project.');
-    files.push([document, hash(readFileSync(path))]);
+    files.push([document, hashFile(path)]);
     if (!scenes.length) {
       const html = readFileSync(path, 'utf8');
       scenes = [...html.matchAll(/\b(?:Take|Scene)\s+(\d+)\b/gi)].map(m => ({ id: m[1], text: '' }));
@@ -324,7 +327,7 @@ export function selectLighting(root, kind, id, value) {
     const htmlPath = mediaPath(root, htmlName);
     const html = readFileSync(htmlPath, 'utf8');
     const updated = html.replace(/<p data-shot-lighting><b>[^<]*<\/b><\/p>/g, '').replace(/(<strong data-studio-selection>)[^<]*(<\/strong>)/, '$1' + name + '$2');
-    if (updated !== html) writeFileSync(htmlPath, updated);
+    if (updated !== html) writeFileAtomic(htmlPath, updated);
   }
   if (JSON.stringify(plan) !== JSON.stringify(parse(path))) save(path, plan);
   return prepareReview(root, {kind, id, stage:request.stage, document:request.document});
@@ -381,23 +384,6 @@ export function acknowledgeReview(root, kind, id, eventId, message) {
   delete state.stale;
   save(path, state);
   return event;
-}
-
-export function recordVisualEdit(root, kind, id, requestId, scene) {
-  const path = location(root, kind, id), state = parse(path);
-  if (state.request.id !== requestId) throw new ReviewError('The active review changed.', 409);
-  const event = { id: randomUUID(), requestId, action: 'visual_edit', scene,
-    text: `Saved text-layer edits for scene ${scene}. Generate fresh actual preview frames before approval.`,
-    stage: state.request.stage, previewId: null, at: new Date().toISOString(), status: 'pending' };
-  state.submissions.push(event); save(path, state); return event;
-}
-
-export function saveDraftDesign(root,id,value,layers) {
-  const path=location(root,'plans',id),state=readReview(root,'plans',id);
-  if (state.request.id!==value.requestId || hash(JSON.stringify(state.design||{}))!==value.revision) throw new ReviewError('Draft changed. Reload before saving.',409);
-  if (!state.request.scenes.some(s=>s.id===value.scene)) throw new ReviewError('Scene not found.');
-  state.design={...state.design,[value.scene]:layers};delete state.stale;save(path,state);
-  return recordVisualEdit(root,'plans',id,value.requestId,value.scene);
 }
 
 export function suggestedReview(root, kind, id, stage = 'plan') {

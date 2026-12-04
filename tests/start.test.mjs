@@ -4,7 +4,8 @@ import {mkdtempSync,rmSync,realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
-import {installPlan,launchDashboard,openLocalBrowser,supportedNode} from '../scripts/start.mjs';
+import {PassThrough} from 'node:stream';
+import {askToInstall,installPlan,launchDashboard,openLocalBrowser,supportedNode} from '../scripts/start.mjs';
 
 function fixture(t){const root=realpathSync(mkdtempSync(join(tmpdir(),'ravan-start-')));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;}
 function close(server){return new Promise(resolve=>{server.closeAllConnections();server.close(resolve);});}
@@ -41,4 +42,16 @@ test('browser opening accepts only the generated local demo URL and uses argumen
   await openLocalBrowser('http://127.0.0.1:4173/#reels/synthetic-demo/overview',{platform,execute:(command,args,options,done)=>{assert.equal(command,expected);assert.ok(args.at(-1).startsWith('http://127.0.0.1:'));assert.equal(options.timeout,15000);done(null);}});
  }
  await assert.rejects(openLocalBrowser('https://example.com'),/local demo/);
+});
+
+test('system installs are shown and need a yes; without a terminal they need --yes',async()=>{
+ const commands=[['brew',['install','ffmpeg']]],sink=()=>{const out=new PassThrough();out.text='';out.on('data',d=>out.text+=d);return out;};
+ const terminal=answer=>{const input=new PassThrough();input.isTTY=true;setImmediate(()=>input.end(answer+'\n'));return input;};
+ let output=sink();
+ assert.equal(await askToInstall('Missing ffmpeg.',commands,{input:terminal('y'),output}),true);assert.match(output.text,/brew install ffmpeg/);
+ assert.equal(await askToInstall('Missing ffmpeg.',commands,{input:terminal(''),output:sink()}),false);
+ assert.equal(await askToInstall('Missing ffmpeg.',commands,{input:terminal('no'),output:sink()}),false);
+ const piped=new PassThrough();
+ await assert.rejects(askToInstall('Missing ffmpeg.',commands,{input:piped,output:sink()}),/--yes/);
+ assert.equal(await askToInstall('Missing ffmpeg.',commands,{input:piped,output:sink(),yes:true}),true);
 });

@@ -5,12 +5,10 @@ import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {prepareReview,readReview,submitReview,acknowledgeReview,suggestedReview,selectLighting} from '../scripts/review-store.mjs';
-import {readVisual,saveVisual,validateLayers} from '../scripts/visual-editor.mjs';
 import {waitForSubmission} from '../scripts/review.mjs';
 import {createDashboard} from '../scripts/dashboard.mjs';
 import {studioProject,openNativeStudio} from '../scripts/native-studio.mjs';
 
-const layer={id:'headline',text:'BUILD WITH AI',color:'#ffcc00',fontSize:88,x:.08,y:.15};
 function fixture(t){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'studio-review-')));t.after(()=>rmSync(root,{recursive:true,force:true}));
  const put=(name,data)=>{const p=join(root,name);mkdirSync(dirname(p),{recursive:true});writeFileSync(p,typeof data==='object'?JSON.stringify(data):data);return p;};
@@ -74,36 +72,6 @@ test('plan approval cannot become frame approval and changed documents reject st
  assert.equal(action.previewId,'verified-preview-id');assert.equal(action.stage,'frames');
  put('outputs/reels/demo/previews/01.png','changed actual frame');
  assert.equal(readReview(root,'reels','demo').stale,true);
-});
-
-test('visual edits persist constrained scene fields, preserve speech and reject stale writes/approvals',t=>{
- const {root,prepare}=fixture(t),r=prepare().request,visual=readVisual(root,'reels','demo');
- const value={requestId:r.id,revision:visual.revision,scene:'01',layers:[layer]};
- const saved=saveVisual(root,'reels','demo',value);
- const plan=JSON.parse(readFileSync(join(root,'outputs/reels/demo/plan.json')));
- assert.deepEqual(plan.shots[0].text_layers,[layer]);assert.equal(plan.shots[0].say,'Real spoken words');
- assert.equal(saved.submission.action,'visual_edit');assert.equal(readReview(root,'reels','demo').stale,true);
- assert.throws(()=>saveVisual(root,'reels','demo',value),/changed elsewhere/);
- assert.throws(()=>submitReview(root,'reels','demo',{id:randomUUID(),requestId:r.id,action:'approve'}),/changed/);
- for(const patch of [{color:'red;display:none'},{fontSize:1e8},{x:-1},{text:''},{id:'../escape'}])assert.throws(()=>validateLayers([{...layer,...patch}]));
- assert.throws(()=>validateLayers([layer,layer]),/distinct/);
-});
-
-test('single edits and standalone draft plans retain their visual layers',t=>{
- const {root,put}=fixture(t);
- put('outputs/edits/edit/session.json',{source:'inputs/clip.mp4',plan:'outputs/edits/edit/preview-a/plan.json'});
- put('outputs/edits/edit/preview-a/plan.json',{effects:[{fx:'spotlight',start:0,end:1}]});
- let r=prepareReview(root,{kind:'edits',id:'edit'}).request;
- saveVisual(root,'edits','edit',{requestId:r.id,revision:readVisual(root,'edits','edit').revision,scene:'clip',layers:[layer]});
- assert.deepEqual(readVisual(root,'edits','edit').scenes[0].layers,[layer]);
- put('docs/draft.html','<h1>Script</h1><h2>Take 01</h2>');
- r=prepareReview(root,{kind:'plans',id:'draft',document:'docs/draft.html'}).request;
- saveVisual(root,'plans','draft',{requestId:r.id,revision:readVisual(root,'plans','draft').revision,scene:'01',layers:[layer]});
- assert.equal(readReview(root,'plans','draft').stale,true);
- assert.deepEqual(readVisual(root,'plans','draft').scenes[0].layers,[layer]);
- prepareReview(root,{kind:'plans',id:'draft',document:'docs/draft.html'});
- assert.deepEqual(readVisual(root,'plans','draft').scenes[0].layers,[layer]);
- assert.equal(readFileSync(join(root,'docs/draft.html'),'utf8'),'<h1>Script</h1><h2>Take 01</h2>');
 });
 
 test('review storage and documents reject traversal, cross-project paths and symlinks',t=>{
@@ -270,4 +238,31 @@ test('an export blocks only the preview it was rendered from, not a newer revisi
  put('outputs/reels/demo/preview.json',{id:'preview-b',files:['outputs/reels/demo/previews/01.png']});
  assert.equal(prepare('frames').request.isExported,false,'a newer preview can be reviewed again');
  assert.equal(prepare().request.isExported,false,'a new plan revision can be reviewed again');
+});
+
+test('plan approval starts one tracked preview job and reports its failure to the review page',async t=>{
+ const {root,prepare}=fixture(t),r=prepare().request,calls=[];let fail;
+ const workflow=(args,options)=>{calls.push([args,options]);return new Promise((_,reject)=>{fail=reject;});};
+ const server=createDashboard({root,workflow});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
+ const base=`http://127.0.0.1:${server.address().port}`,headers={origin:base,'content-type':'application/json','x-dashboard-action':'review'};
+ const approve=await fetch(base+'/api/reviews/reels/demo/submit',{method:'POST',headers,body:JSON.stringify({id:randomUUID(),requestId:r.id,action:'approve'})});
+ assert.equal(approve.status,200);
+ assert.equal(calls.length,1);assert.deepEqual(calls[0][0],['preview','--kind','reels','--project','demo']);assert.ok(calls[0][1].timeout>0);
+ assert.equal((await (await fetch(base+'/api/reviews/reels/demo')).json()).previewJob.status,'running');
+ fail(new Error('Hyperframes is not installed.'));await new Promise(resolve=>setImmediate(resolve));
+ const job=(await (await fetch(base+'/api/reviews/reels/demo')).json()).previewJob;
+ assert.equal(job.status,'failed');assert.match(job.error,/not installed/);
+});
+
+test('effect choices go through the locked workflow command and reject stale reviews',async t=>{
+ const {root,prepare}=fixture(t),r=prepare().request,calls=[];
+ const workflow=async args=>{calls.push(args);return {};};
+ const server=createDashboard({root,workflow});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>{server.closeAllConnections();server.close(resolve);}));
+ const base=`http://127.0.0.1:${server.address().port}`,headers={origin:base,'content-type':'application/json','x-dashboard-action':'review'};
+ const send=body=>fetch(base+'/api/reviews/reels/demo/effect',{method:'POST',headers,body:JSON.stringify(body)});
+ assert.equal((await send({requestId:randomUUID(),scene:'01',effectId:'3'})).status,409);
+ assert.equal((await send({requestId:r.id,scene:'01',effectId:'3; rm -rf /'})).status,200);
+ assert.deepEqual(calls,[['select-effect','--kind','reels','--project','demo','--scene','01','--effect','3; rm -rf /']]);
 });

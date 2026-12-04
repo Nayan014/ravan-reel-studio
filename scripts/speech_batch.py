@@ -13,7 +13,7 @@ def transcribe_jobs(jobs,language='en',model=None,worker=None):
     for job in jobs:
         signature=hashlib.sha256(json.dumps([job['source_sha256'],backend,model,language,'word-times-v1']).encode()).hexdigest()
         cache=Path(job['cache'])
-        old=json.loads(cache.read_text()) if cache.is_file() else {}
+        old=json.loads(cache.read_text(encoding='utf-8')) if cache.is_file() else {}
         if old.get('signature')==signature:
             results.append({**job,**old,'cached':True})
         else: pending.append((job,signature))
@@ -49,7 +49,7 @@ if __name__=='__main__':
     from video_workflow import STUDIO
     from skills_mount import effects_runtime
     os.environ.setdefault('HF_HOME',str(effects_runtime(STUDIO)/'.cache/huggingface'))
-    manifest=json.loads(Path(sys.argv[1]).read_text())
+    manifest=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
     rows=transcribe_jobs(manifest['jobs'],manifest.get('language','en'),manifest.get('model'))
     print(json.dumps({'takes':[{'source':r['source'],'cache':r['cache'],'cached':r['cached'],'words':len(r['words']),
                               'uncertain':sum(1 for w in r['words'] if w.get('probability') is not None and w['probability']<.5)} for r in rows]}))
