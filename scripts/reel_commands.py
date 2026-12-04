@@ -3,12 +3,11 @@ import copy
 import math
 import os
 import tempfile
-import json
 import re
 import shutil
 from pathlib import Path
 from video_workflow import probe, digest, read_json, write_json, run, runtime, catalogue
-from media_profile import detect, profile,inspect_source
+from media_profile import detect, inspect_source
 from audio_library import defaults
 
 

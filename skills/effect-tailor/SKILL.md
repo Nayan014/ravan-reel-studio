@@ -59,8 +59,8 @@ The schemas below cover the common Vibha effects. For any other effect, includin
 
 ## Automated Helper Integration
 
-The studio bundles `scripts/effect_tailor.py` which automatically derives tailored parameters from:
+`scripts/effect_tailor.py` derives these parameters from the scene's speech, the plan title and the creator's settings. Choosing an effect in the dashboard runs it through:
 ```bash
-python scripts/effect_tailor.py
+python scripts/reel_workflow.py select-effect --kind reels --project SLUG --scene 01 --effect EFFECT_ID
 ```
-Both the dashboard (`scripts/dashboard.mjs`) and planning workflows (`scripts/reel_workflow.py`) use this helper whenever an effect is selected or suggested.
+Use `--effect none` to clear a scene. Review the written options in `plan.json` and refine them against the actual speech before previews.

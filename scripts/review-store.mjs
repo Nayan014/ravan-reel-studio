@@ -386,23 +386,6 @@ export function acknowledgeReview(root, kind, id, eventId, message) {
   return event;
 }
 
-export function recordVisualEdit(root, kind, id, requestId, scene) {
-  const path = location(root, kind, id), state = parse(path);
-  if (state.request.id !== requestId) throw new ReviewError('The active review changed.', 409);
-  const event = { id: randomUUID(), requestId, action: 'visual_edit', scene,
-    text: `Saved text-layer edits for scene ${scene}. Generate fresh actual preview frames before approval.`,
-    stage: state.request.stage, previewId: null, at: new Date().toISOString(), status: 'pending' };
-  state.submissions.push(event); save(path, state); return event;
-}
-
-export function saveDraftDesign(root,id,value,layers) {
-  const path=location(root,'plans',id),state=readReview(root,'plans',id);
-  if (state.request.id!==value.requestId || hash(JSON.stringify(state.design||{}))!==value.revision) throw new ReviewError('Draft changed. Reload before saving.',409);
-  if (!state.request.scenes.some(s=>s.id===value.scene)) throw new ReviewError('Scene not found.');
-  state.design={...state.design,[value.scene]:layers};delete state.stale;save(path,state);
-  return recordVisualEdit(root,'plans',id,value.requestId,value.scene);
-}
-
 export function suggestedReview(root, kind, id, stage = 'plan') {
   const project = listProjects(root).find(p => p.kind === kind && p.id === id);
   if (!project) throw new ReviewError('Project not found.', 404);
