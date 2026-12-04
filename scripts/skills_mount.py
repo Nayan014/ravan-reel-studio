@@ -1,6 +1,6 @@
 """Locate skills mounted from the shared AI Brain.
 
-Skills are not committed in this studio. scripts/ai_brain.py links each one from the brain into
+scripts/ai_brain.py links this studio's own skills (skills/) and the brain's global skills into
 .agents/skills/<name> (also .claude/ and .gemini/). The effects package, its .venv and its caches live
 in that brain copy, next to its setup.sh.
 """

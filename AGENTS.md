@@ -1,7 +1,7 @@
 # Shared instructions for this workspace
 
-This folder is a portable video effects workspace. Use its assets and the skills mounted from the AI Brain. Resolve paths from this folder or the relevant `SKILL.md`; do not rely on the original Codex installation or a previous chat.
-AI skills in this repo come from the shared **AI Brain** (github.com/Nayan014/ai-brain); they are not committed here. `python3 scripts/ai_brain.py` finds or clones it (`../ai-brain` or `.ai-brain/`), pulls updates and mounts the skills into `.agents/skills`, `.claude/skills`, `.gemini/skills`. The paths below use `.agents/skills/<name>`; the studio scripts, dashboard and reel plans read the effects package from `.agents/skills/effects`, the single source for both effect collections. `npm start`, `npm run dashboard` and Claude Code session start run it automatically. **If `.agents/skills` is empty or outdated, run `python3 scripts/ai_brain.py`.** See [AI_SKILLS.md](AI_SKILLS.md).
+This folder is a portable video effects workspace. Use its assets and the skills mounted by `scripts/ai_brain.py`. Resolve paths from this folder or the relevant `SKILL.md`; do not rely on the original Codex installation or a previous chat.
+This studio's own skills are committed in `skills/<name>/`; global skills (effects, motion-broll, object-separation, india-map, captions, cover-image and others) come from the shared **AI Brain** (github.com/Nayan014/ai-brain). `python3 scripts/ai_brain.py` finds or clones the brain (`../ai-brain` or `.ai-brain/`), pulls updates and mounts both sets side by side into `.agents/skills`, `.claude/skills`, `.gemini/skills` (git-ignored links). The paths below use `.agents/skills/<name>`; the studio scripts, dashboard and reel plans read the effects package from `.agents/skills/effects`, the single source for both effect collections. `npm start`, `npm run dashboard` and Claude Code session start run it automatically. **If `.agents/skills` is empty or outdated, run `python3 scripts/ai_brain.py`.** See [AI_SKILLS.md](AI_SKILLS.md).
 
 For reel scripts, storyboards and production plans, first read `docs/REEL_PLAN_FORMAT.md`. It records the user's reusable preferences. Create HTML for review before any PDF, with the full script followed by one integrated scene table. Update that preference file when the user changes the shared format. These planning defaults do not replace the guided workflow's effect selection or actual-frame approval requirements.
 
@@ -30,6 +30,7 @@ Open plans through the interactive review page and preserve actual-frame approva
 | wf-gallery | Standalone shortcut for sample pictures | `.agents/skills/wf-gallery/SKILL.md` |
 | wf-effects | Standalone shortcut for named effects | `.agents/skills/wf-effects/SKILL.md` |
 | wf-resume | Standalone shortcut for a saved session | `.agents/skills/wf-resume/SKILL.md` |
+| wf-repurpose | Turn one long talking-head recording into several portrait Shorts/Reels and a publishing pack | `.agents/skills/wf-repurpose/SKILL.md` |
 | video-edit | Start a guided edit, choose from the three newest inputs, get effect recommendations with sample images, review actual frames and approve rendering | `.agents/skills/video-edit/SKILL.md` |
 | effects | Add or choose talking head video effects, animated text, graphic cards, camera movements or colour treatments: the Vibha pack (1-51, B1-B3) and Techno Ravan `ravan-*` effects (TR ids); find an existing effect or create one in the brain | `.agents/skills/effects/SKILL.md` |
 | cover-image | Create consistent video covers and YouTube thumbnails using the shared, versioned Techno Ravan style | `.agents/skills/cover-image/SKILL.md` |
@@ -40,7 +41,7 @@ Open plans through the interactive review page and preserve actual-frame approva
 | sound-design | Mix and loudness standard for voice, sound effects and music beds across studio formats | `.agents/skills/sound-design/SKILL.md` |
 | natural-narration | Audition and select local Kokoro readings for speech-free scenes | `.agents/skills/natural-narration/SKILL.md` |
 | effect-tailor | Analyze speech and branding to author meaningful effect options, eliminating placeholder text | `.agents/skills/effect-tailor/SKILL.md` |
-| safe-area | Enforce Instagram Reels, YouTube Shorts, and TikTok safe areas on text, captions and graphics (studio-only, still committed here) | `skills/safe-area/SKILL.md` |
+| safe-area | Enforce Instagram Reels, YouTube Shorts, and TikTok safe areas on text, captions and graphics | `.agents/skills/safe-area/SKILL.md` |
 
 For `/wf` commands, read `.agents/skills/wf/SKILL.md` and route there. Bare `/wf` shows a menu; `/wf video-edit` starts the guided workflow. For `Start video edit` or `/video-edit`, follow the video-edit skill directly. Its sample choice, actual preview review and final approval are separate user decisions. Use its helper to render only the approved plan. Direct effect requests can use the effects skill. For a visual choice, open `docs/Video_Effects_Visual_Guide.pdf` or inspect the appropriate image listed in `.agents/skills/effects/references/catalogue.json` (all 51 Vibha effects and three bonus looks) or `.agents/skills/effects/references/custom-catalogue.json` (Techno Ravan effects, TR ids). Both use preview paths relative to `.agents/skills/effects/`.
 
@@ -50,11 +51,11 @@ For `/wf` commands, read `.agents/skills/wf/SKILL.md` and route there. Bare `/wf
 
 - For geographic maps of India, its states/territories, or world/regional maps including India, use `.agents/skills/india-map/SKILL.md` in every cover and video-editing route. Verify the depiction against official Government of India sources; do not default to generic third-party or AI-generated outlines. Preserve source terms and the existing frame/audio approval gates.
 
-- For all portrait reels and vertical videos, follow `skills/safe-area/SKILL.md`. Keep spoken captions, hook headlines, cards and graphics strictly inside safe zone boundaries across Instagram Reels, YouTube Shorts, and TikTok so content is never obscured by platform action rails (like/comment/share), profile headers, or bottom metadata. Verify safe areas in the review dashboard before release.
+- For all portrait reels and vertical videos, follow `.agents/skills/safe-area/SKILL.md`. Keep spoken captions, hook headlines, cards and graphics strictly inside safe zone boundaries across Instagram Reels, YouTube Shorts, and TikTok so content is never obscured by platform action rails (like/comment/share), profile headers, or bottom metadata. Verify safe areas in the review dashboard before release.
 
 - For the local review dashboard, run `npm run dashboard` from this folder and open `http://127.0.0.1:4173`. See `docs/DASHBOARD.md`. It discovers reels, YouTube videos and edits. Interactive review pages accept feedback and stage-specific approvals for the agent to process. Viewing needs only Node 22.18+, without renderer setup.
 - Use the actual source video and user supplied assets. `inputs/` is available for local media; an external source path also works.
-- Run the local skill setup if its environment is missing (`bash .agents/skills/effects/scripts/setup.sh --reel`, or `npm start`). The `.venv` lives in the brain's effects package, next to `setup.sh`. Use `.agents/skills/effects/.venv/bin/python` on macOS/Linux or `.agents/skills/effects/.venv/Scripts/python.exe` on Windows.
+- Run the local skill setup if its environment is missing (`bash .agents/skills/effects/scripts/setup.sh --reel`, or `npm start`). The `.venv` lives in the brain's effects package (`skills/global/effects` in the brain), next to `setup.sh`. Use `.agents/skills/effects/.venv/bin/python` on macOS/Linux or `.agents/skills/effects/.venv/Scripts/python.exe` on Windows.
 - Save plans, check frames and renders in `outputs/` by default. Respect a different destination if the user gives one. Keep the original video intact.
 - When exporting a fully AI-generated video, record `"fully_ai_generated": true` in its export.json for the dashboard. Use `false` for mixed or recorded productions. AI narration, effects, or cover art alone do not qualify.
 - After each new video export, use `.agents/skills/cover-image/SKILL.md` for the shared cover style unless the user specifies another cover or opts out. Ask for a separate creator photo or create a topic-led cover without their face; do not take their portrait from video unless they explicitly request that route. Apply the cover after rendering so an extracted first frame does not replace it. Use the same skill for `/cover-image` and standalone cover/thumbnail requests. Keep older videos unchanged unless a cover refresh is requested.
@@ -63,7 +64,7 @@ For `/wf` commands, read `.agents/skills/wf/SKILL.md` and route there. Bare `/wf
 - The skill adds visuals and carries the source audio into the export. Silence removal, new sound design and captions are separate tasks. `wave-trim` only animates a waveform.
 - Report the output file path and ask the user to watch the result before posting.
 
-For new skills, add their complete package to the AI Brain under `skills/projects/video-effects-studio/` (see [AI_SKILLS.md](AI_SKILLS.md)), run `python3 scripts/ai_brain.py` and update the index above. New Techno Ravan effects follow the effects skill's find-or-create workflow and are committed to the brain. Do not introduce a dependency on a particular provider or a home directory installation.
+For new studio-specific skills, add their complete package to `skills/<name>/` in this repo; skills useful to other projects go to the AI Brain's `skills/global/` (see [AI_SKILLS.md](AI_SKILLS.md)). Run `python3 scripts/ai_brain.py` and update the index above. New Techno Ravan effects follow the effects skill's find-or-create workflow and are committed to the brain. Do not introduce a dependency on a particular provider or a home directory installation.
 
 ## Reference styles
 

@@ -1,4 +1,4 @@
-// Skills are not committed in this studio: scripts/ai_brain.py mounts them from the shared AI Brain into
+// scripts/ai_brain.py mounts this studio's own skills (skills/) and the shared AI Brain's global skills into
 // .agents/skills/<name>. The effects package, its .venv and its caches live in that brain copy.
 import {existsSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
