@@ -9,14 +9,23 @@ initSettingsModal();
 const cleanBtn = document.querySelector('#clean-studio-btn');
 if (cleanBtn) {
   cleanBtn.addEventListener('click', async () => {
-    if (!confirm('Are you sure you want to clean all in-progress projects and temporary working files? Completed video exports will be kept.')) return;
+    let preview;
+    try {
+      preview = await (await fetch('/api/studio/clean')).json();
+    } catch {
+      alert('Could not check which projects would be cleaned.');
+      return;
+    }
+    if (!preview.drafts?.length) { alert(preview.message || 'Nothing to clean.'); return; }
+    const names = preview.drafts.map(p => `• ${p.replace(/^outputs\//, '')}`).join('\n');
+    if (!confirm(`Move these ${preview.drafts.length} draft project(s) to the studio trash (outputs/.workflow/trash)?\n\n${names}\n\nProjects with recordings or exports are kept. Nothing is deleted.`)) return;
     const origHtml = cleanBtn.innerHTML;
     cleanBtn.disabled = true;
     cleanBtn.innerHTML = '<span>⏳</span><span>Cleaning…</span>';
     try {
       const res = await fetch('/api/studio/clean', {
         method: 'POST',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        headers: { 'X-Dashboard-Action': 'clean' }
       });
       const data = await res.json();
       if (data.ok) {

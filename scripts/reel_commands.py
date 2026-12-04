@@ -32,15 +32,9 @@ def upgrade(folder,plan,settings=None):
 
 
 def draft(rw,slug,file,fresh=False):
-    data=read_json(Path(file));folder=rw.project(slug)
-    if folder.exists():
-        if fresh:
-            shutil.rmtree(folder)
-        else:
-            raise ValueError('Project already exists. Pass --fresh to start a clean new project, or resume or attach takes instead.')
-    review_path = rw.STUDIO / 'outputs/.workflow/reviews' / rw.PROJECT_KIND / f'{slug}.json'
-    if review_path.is_file():
-        review_path.unlink()
+    data=read_json(Path(file))
+    if rw.project(slug).exists() and not fresh:
+        raise ValueError('Project already exists. Pass --fresh to start a clean new project, or resume or attach takes instead.')
     shots=data.get('shots',[])
     if not shots or not data.get('title'): raise ValueError('Draft needs a title and shots with expected_say.')
     plan={'version':1,'pipeline_version':2,'renderer':'hyperframes','caption_engine':'hyperframes','phase':'draft',
@@ -53,9 +47,15 @@ def draft(rw,slug,file,fresh=False):
             'shooting_note':item.get('shooting_note',''),'estimated_duration':max(1,len(item['expected_say'].split())/2.5),
             'text_confirmed':False,'caption_pages':[],'layout':'full','focus':[.5,.4],
             'vibha':{'status':'pending','effects':[]},'remotion':{'status':'none'}})
-    for name in ['raw','assets','working']: (folder/name).mkdir(parents=True,exist_ok=True)
-    write_json(folder/'plan.json',plan);rw.make_html(folder,plan)
-    return {'project':slug,'stage':'review_script','review':str(folder/'review.html')}
+    dest,work=rw.start_project(slug,fresh)
+    try:
+        for name in ['raw','assets','working']: (work/name).mkdir()
+        write_json(work/'plan.json',plan);rw.make_html(work,plan)
+    except BaseException:
+        shutil.rmtree(work,ignore_errors=True)
+        raise
+    rw.finish_project(slug,dest,work)
+    return {'project':slug,'stage':'review_script','review':str(dest/'review.html')}
 
 
 def mapped_scenes(items, files, shots, infos):

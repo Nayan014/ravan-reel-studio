@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import time
 import subprocess
 import sys
 import uuid
@@ -118,19 +119,36 @@ def input_folder(folder):
     return source
 
 
+def start_project(slug, fresh):
+    """Return (dest, staging). A new project is built in staging and only replaces dest once it is complete."""
+    dest=project(slug)
+    if dest.exists() and not fresh:
+        raise ValueError('Project already exists. Pass --fresh to start a clean new project from this footage, or use status to resume.')
+    staging=dest.parent/f'.{slug}.staging'
+    if staging.exists(): shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    return dest, staging
+
+
+def finish_project(slug, dest, staging):
+    """Swap a fully built staging folder in. A replaced project and its review move to the studio trash, never deleted."""
+    review_path = STUDIO / 'outputs/.workflow/reviews' / PROJECT_KIND / f'{slug}.json'
+    if dest.exists() or review_path.is_file():
+        trash = STUDIO / 'outputs/.workflow/trash' / time.strftime('%Y-%m-%dT%H-%M-%S') / PROJECT_KIND
+        trash.mkdir(parents=True, exist_ok=True)
+        if dest.exists(): dest.rename(trash/slug)
+        if review_path.is_file(): review_path.rename(trash/f'{slug}.review.json')
+    staging.rename(dest)
+    return dest
+
+
 def init(slug, folder, title, script_html=None, fresh=False):
     source=input_folder(folder)
     if not source.is_relative_to((STUDIO/'inputs').resolve()) or (not source.is_dir() and not source.is_file()):
         raise ValueError('Choose a reel folder or video file inside this studio inputs folder.')
     dest=project(slug)
-    if dest.exists():
-        if fresh:
-            shutil.rmtree(dest)
-        else:
-            raise ValueError('Project already exists. Pass --fresh to start a clean new project from this footage, or use status to resume.')
-    review_path = STUDIO / 'outputs/.workflow/reviews' / PROJECT_KIND / f'{slug}.json'
-    if review_path.is_file():
-        review_path.unlink()
+    if dest.exists() and not fresh:
+        raise ValueError('Project already exists. Pass --fresh to start a clean new project from this footage, or use status to resume.')
     if source.is_file():
         if source.suffix.lower() not in VIDEO_TYPES:
             raise ValueError('Recording file must be a supported video type.')
@@ -149,10 +167,19 @@ def init(slug, folder, title, script_html=None, fresh=False):
         ids.append(f'{int(match[1]):02d}' if match else '01')
     if len(set(ids))!=len(ids): raise ValueError('Two recordings have the same take number; clarify the preferred take first.')
     infos=[probe(f) for f in files]
-    (dest/'raw').mkdir(parents=True); (dest/'assets').mkdir(); (dest/'working').mkdir()
+    dest,work=start_project(slug,fresh)
+    try:
+        return _init_build(slug,title,files,ids,infos,expected,dest,work)
+    except BaseException:
+        shutil.rmtree(work,ignore_errors=True)
+        raise
+
+
+def _init_build(slug,title,files,ids,infos,expected,dest,work):
+    (work/'raw').mkdir(); (work/'assets').mkdir(); (work/'working').mkdir()
     shots=[]
     for idx,(f,ident,info) in enumerate(zip(files,ids,infos)):
-        shutil.copy2(f,dest/'raw'/f.name)
+        shutil.copy2(f,work/'raw'/f.name)
         shots.append({'id':ident,'source':f.name,'source_sha256':digest(f),'clip':[0,info['duration']],
                       'expected_say':expected[idx] if expected else '', 'say':'','words':[],
                       'text_confirmed':False,'caption_pages':[], 'layout':'full','focus':[0.5,0.4],
@@ -167,8 +194,9 @@ def init(slug, folder, title, script_html=None, fresh=False):
           'language':'en','style':'flat','palette':'clay',
           'visual_selection':None,'shots':shots}
     from reel_commands import upgrade
-    upgrade(dest,plan,settings)
-    write_json(dest/'plan.json',plan); make_html(dest,plan)
+    upgrade(work,plan,settings)
+    write_json(work/'plan.json',plan); make_html(work,plan)
+    finish_project(slug,dest,work)
     return {'project':slug,'stage':'verify_speech','takes':len(shots),'plan':str(dest/'plan.json'),'review':str(dest/'review.html')}
 
 

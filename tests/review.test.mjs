@@ -260,3 +260,14 @@ test('project lighting choices apply to the whole plan and retain shot geometry 
     assert.throws(()=>selectLighting(root,kind,'lights',{requestId:revision,look:'bogus'}),/Unknown/);
   }
 });
+
+test('an export blocks only the preview it was rendered from, not a newer revision',t=>{
+ const {root,put,prepare}=fixture(t);
+ put('outputs/reels/demo/previews/01.png','frame');
+ put('outputs/reels/demo/preview.json',{id:'preview-a',files:['outputs/reels/demo/previews/01.png']});
+ put('outputs/reels/demo/export.json',{file:'export/final.mp4',preview_id:'preview-a'});
+ assert.equal(prepare('frames').request.isExported,true,'the rendered preview shows as released');
+ put('outputs/reels/demo/preview.json',{id:'preview-b',files:['outputs/reels/demo/previews/01.png']});
+ assert.equal(prepare('frames').request.isExported,false,'a newer preview can be reviewed again');
+ assert.equal(prepare().request.isExported,false,'a new plan revision can be reviewed again');
+});

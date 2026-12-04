@@ -1,5 +1,5 @@
 import { initTheme, initSettingsModal } from './settings.mjs';
-import { PLATFORMS, getSafeArea, renderSafeAreaToolbar, renderSimulatedUI, renderSafeAreaGuides, validateBox } from './safe-area.mjs';
+import { PLATFORMS, getSafeArea, renderSafeAreaToolbar, renderSimulatedUI, renderSafeAreaGuides } from './safe-area.mjs';
 
 initTheme();
 initSettingsModal();
@@ -252,6 +252,16 @@ function updateSceneApprovalButtons() {
   }
 }
 
+let lastBanner = null;
+
+function exportSpecTags(r) {
+  const info = r.exportInfo || {}, out = r.outputProfile || {};
+  const width = Number(info.width || out.width) || 0, height = Number(info.height || out.height) || 0, fps = info.fps || out.fps;
+  const short = Math.min(width, height);
+  const label = short >= 2160 ? '4K UHD' : short >= 1080 ? '1080p HD' : '';
+  return [label && `<span class="spec-tag accent">${label}</span>`, width && height && `<span class="spec-tag">${width}×${height}</span>`, fps && `<span class="spec-tag">${esc(String(fps))} FPS</span>`].filter(Boolean).join('');
+}
+
 function controls() {
   const stage = state?.request?.stage;
   const isExported = Boolean(state?.request?.isExported || stage === 'exported');
@@ -390,9 +400,8 @@ function renderFinalPlanScenes(r) {
                     ${isPortrait ? renderSafeAreaGuides(currentSafePlatform, showSafeGuides, showProfileGrid) : ''}
                     ${isPortrait ? renderSimulatedUI(currentSafePlatform, channelName) : ''}
                   </div>
-                  <div class="preview-meta-row" style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:260px;margin-top:4px;">
-                    <span class="preview-caption">1 keyframe · ${esc(currentSpec.shortName)}</span>
-                    <span class="safe-badge-pill safe-valid" title="Visual content verified within platform UI boundaries">✓ Safe Area</span>
+                  <div class="preview-meta-row" data-style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:260px;margin-top:4px;">
+                    <span class="preview-caption">1 keyframe · ${esc(currentSpec.shortName)} guides</span>
                   </div>
                 ` : `
                   <p class="muted">Actual frame generating…</p>
@@ -424,13 +433,14 @@ function render() {
 
   const bannerEl = $('status-banner');
   if (bannerEl) {
+    let bannerHtml = '';
     if (isExported) {
-      bannerEl.innerHTML = `
+      bannerHtml = `
         <div class="final-release-box">
           <div class="release-header-row">
             <div>
               <span class="release-status-badge">✓ STEP 3: FINAL RELEASE READY</span>
-              <h2>Exported 4K Video</h2>
+              <h2>Exported Video</h2>
               <p class="release-desc">All approved scenes, dialogue, captions, and visual effects have been baked into the final release.</p>
             </div>
             ${r.exportInfo?.videoUrl ? `<a href="${esc(r.exportInfo.videoUrl)}" download class="button primary release-download-btn">⬇ Download Final Video</a>` : ''}
@@ -441,15 +451,13 @@ function render() {
             </div>
           ` : ''}
           <div class="release-meta-bar">
-            <span class="spec-tag accent">4K UHD</span>
-            <span class="spec-tag">${r.outputProfile?.width || 2160}×${r.outputProfile?.height || 3840}</span>
-            <span class="spec-tag">${r.outputProfile?.fps || '60'} FPS</span>
+            ${exportSpecTags(r)}
             ${r.exportInfo?.duration ? `<span class="spec-tag">${Number(r.exportInfo.duration).toFixed(2)}s duration</span>` : ''}
           </div>
         </div>
       `;
     } else if (isApproved) {
-      bannerEl.innerHTML = `
+      bannerHtml = `
         <div class="approval-working-banner">
           <span class="banner-spinner"></span>
           <div>
@@ -458,9 +466,9 @@ function render() {
           </div>
         </div>
       `;
-    } else {
-      bannerEl.innerHTML = '';
     }
+    // Rebuild only on change: the page refreshes every 5 s and a rebuilt <video> would restart playback.
+    if (bannerHtml !== lastBanner) { bannerEl.innerHTML = bannerHtml; lastBanner = bannerHtml; }
   }
 
   if (displayed !== r.id) {
@@ -481,14 +489,14 @@ function render() {
       // Step 1: Initial plan with full script and production plan table
       $('script').innerHTML = `<h2>Full script</h2><div class="script-card">${r.scenes.map(s => `<p class="script-line"><strong class="script-scene-num">Scene ${esc(s.id)}</strong> <span class="script-text">${esc(s.text)}</span></p>`).join('')}</div>${feedback('script')}${r.referenceStyle ? `<aside><h3>Reference style · ${esc(r.referenceStyle.name)}</h3><p>${esc(r.referenceStyle.summary)}</p><p>Style notes guide the proposed scene treatments. Review their actual appearance in the frames below.</p></aside>` : ''}`;
       $('project-lighting').innerHTML = projectLights(r);
-      $('scene-summary').innerHTML = r.scenes.length ? `<h2>Scene-by-scene production plan</h2><div class="table-scroll"><table><thead><tr><th class="col-time">Scene / timing</th><th class="col-dialogue">Dialogue</th><th class="col-footage">Footage / shooting notes</th><th class="col-captions">Spoken captions</th><th class="col-effects">Effects</th></tr></thead><tbody>${r.scenes.map(s => `<tr><td><strong class="scene-id">Scene ${esc(s.id)}</strong><span class="scene-timing-badge">${s.timeline ? s.timeline.map(n => Number(n).toFixed(2)).join('–') + 's' : 'Record after approval'}</span><div style="margin-top:10px;"><button type="button" class="scene-approve-btn ${approvedScenes.has(s.id) ? 'approved' : ''}" data-scene="${esc(s.id)}">${approvedScenes.has(s.id) ? '✓ Scene ' + esc(s.id) + ' Approved' : 'Approve Scene ' + esc(s.id)}</button></div></td><td><p class="scene-dialogue-text">${esc(s.text)}</p>${readings(s)}${feedback('scene', s.id, s.id)}</td><td><strong class="footage-name">${esc(s.source)}</strong>${s.shootingNote ? `<p class="shooting-note">${esc(s.shootingNote)}</p>` : ''}${s.sourceFrame ? `<img class="source-frame" src="${esc(s.sourceFrame)}" alt="Original scene ${esc(s.id)} before effects">` : ''}</td><td>${s.captions?.length ? `<div class="caption-pages-wrap">${s.captions.map(c => `<span class="caption-pill">${esc(c)}</span>`).join('')}</div>` : '<span class="muted">Pending speech verification</span>'}</td><td>${effectCell(s)}</td></tr>`).join('')}</tbody></table></div>` : '';
+      $('scene-summary').innerHTML = r.scenes.length ? `<h2>Scene-by-scene production plan</h2><div class="table-scroll"><table><thead><tr><th class="col-time">Scene / timing</th><th class="col-dialogue">Dialogue</th><th class="col-footage">Footage / shooting notes</th><th class="col-captions">Spoken captions</th><th class="col-effects">Effects</th></tr></thead><tbody>${r.scenes.map(s => `<tr><td><strong class="scene-id">Scene ${esc(s.id)}</strong><span class="scene-timing-badge">${s.timeline ? s.timeline.map(n => Number(n).toFixed(2)).join('–') + 's' : 'Record after approval'}</span><div data-style="margin-top:10px;"><button type="button" class="scene-approve-btn ${approvedScenes.has(s.id) ? 'approved' : ''}" data-scene="${esc(s.id)}">${approvedScenes.has(s.id) ? '✓ Scene ' + esc(s.id) + ' Approved' : 'Approve Scene ' + esc(s.id)}</button></div></td><td><p class="scene-dialogue-text">${esc(s.text)}</p>${readings(s)}${feedback('scene', s.id, s.id)}</td><td><strong class="footage-name">${esc(s.source)}</strong>${s.shootingNote ? `<p class="shooting-note">${esc(s.shootingNote)}</p>` : ''}${s.sourceFrame ? `<img class="source-frame" src="${esc(s.sourceFrame)}" alt="Original scene ${esc(s.id)} before effects">` : ''}</td><td>${s.captions?.length ? `<div class="caption-pages-wrap">${s.captions.map(c => `<span class="caption-pill">${esc(c)}</span>`).join('')}</div>` : '<span class="muted">Pending speech verification</span>'}</td><td>${effectCell(s)}</td></tr>`).join('')}</tbody></table></div>` : '';
       $('frames-panel').hidden = true;
       if ($('audio')) $('audio').hidden = true;
       if ($('final-plan-history')) $('final-plan-history').hidden = true;
     }
 
     if (r.comparison) {
-      $('lighting-comparison').innerHTML = `<p>Original on the left · Studio lighting on the right</p><video controls playsinline preload="metadata" style="width:100%;max-height:65vh" aria-label="Lighting comparison with recorded audio" src="${esc(r.comparison)}"></video>`;
+      $('lighting-comparison').innerHTML = `<p>Original on the left · Studio lighting on the right</p><video controls playsinline preload="metadata" data-style="width:100%;max-height:65vh" aria-label="Lighting comparison with recorded audio" src="${esc(r.comparison)}"></video>`;
       $('frames-panel').hidden = false;
     }
 
@@ -789,6 +797,11 @@ $('sticky-submit-feedback')?.addEventListener('click', () => {
 // Approve plan / final plan
 $('approve')?.addEventListener('click', async () => {
   if (sending || !state) return;
+  const typed = [...document.querySelectorAll('.target-feedback textarea')].some(t => t.value.trim());
+  // With feedback typed, this button reads "Submit feedback & update …": send the feedback, never an approval.
+  if (typed) { $('submit-all-feedback')?.click(); return; }
+  const pending = state.submissions.filter(s => s.status === 'pending' && s.action === 'feedback');
+  if (pending.length && !confirm(`${pending.length} feedback item(s) are still waiting for the editing agent. Approve anyway and mark them resolved?`)) return;
   sending = true;
   controls();
   const isPlan = state?.request?.stage === 'plan' || state?.request?.stage === 'script';
@@ -797,7 +810,7 @@ $('approve')?.addEventListener('click', async () => {
     const textareas = [...document.querySelectorAll('.target-feedback textarea')];
     const items = textareas.map(t => {
       const form = t.closest('.target-feedback');
-      return { id: crypto.randomUUID(), scope: form.dataset.scope, scene: form.dataset.scene || '', frame: form.dataset.frame || '', text: t.value.trim() };
+      return { id: crypto.randomUUID(), scope: form.dataset.scope, scene: form.dataset.scene || '', frame: form.dataset.scope === 'frame' ? form.dataset.target : '', text: t.value.trim() };
     }).filter(i => i.text.length > 0);
 
     for (const item of items) {

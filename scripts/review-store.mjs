@@ -79,7 +79,7 @@ function context(root, kind, id, stage, document) {
     const exportJsonExists = existsSync(join(root, base, 'export.json'));
     const exportDirExists = existsSync(join(root, base, 'export'));
     const hasMp4 = exportDirExists && readdirSync(join(root, base, 'export')).some(f => f.endsWith('.mp4'));
-    isExported = exportJsonExists || hasMp4;
+    isExported = exportJsonExists || hasMp4; // narrowed to this revision below
     if (exportJsonExists) {
       try {
         const raw = JSON.parse(readFileSync(join(root, base, 'export.json'), 'utf8'));
@@ -260,6 +260,9 @@ function context(root, kind, id, stage, document) {
     files.push(['draft-text-layers',hash(JSON.stringify(design))]);
     if (!scenes.length) scenes=[{id:'01',text:'Draft text design'}];
   }
+  // An export belongs to the preview it was rendered from. A newer plan or preview revision is reviewable again.
+  const exportPreview = exportInfo?.preview_id || null;
+  isExported = isExported && !['plan', 'script'].includes(stage) && (!exportPreview || exportPreview === previewId);
   return { title: String(title), scenes, previewId, frames, outputProfile,sourceProfiles,audio,referenceStyle,audioReview,comparison,projectLighting,renderer, isExported: Boolean(isExported), exportInfo, fingerprint: hash(JSON.stringify([stage, files])) };
 }
 
