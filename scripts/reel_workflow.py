@@ -577,22 +577,21 @@ def make_html(folder,plan,output=None,images=None):
     if reference:
         takes.append('<aside><h3>Reference style · '+esc(str(reference['name']))+'</h3><p>'+esc(str(reference['summary']))+'</p><p>Style notes guide the proposed treatments below. Review their actual appearance in your preview frames.</p></aside>')
     result=template.replace('{{TITLE}}',esc(plan['title'])).replace('{{CHANNEL}}',esc(plan.get('channel','')))
-    if plan.get('renderer') != 'nafay':
-        options = read_json(STUDIO/'assets/styles/studio-lighting.json')
-        config = plan.get('lighting') or {}
-        selected = next((o['name'] for o in options if o['id'] == config.get('look')), config.get('preset', 'Off'))
-        cards = []
-        for option in options:
-            filename = 'lighting-' + option['id'] + '.jpg'
-            sample = folder/'assets'/filename
-            if not sample.is_file():
-                sample = effects_root()/'assets/reference-previews'/filename
-            cards.append(f'<figure><img width="125" alt="{esc(option["name"])} example" src="{link(sample)}">'
-                         f'<figcaption>{esc(option["name"])}</figcaption></figure>')
-        lighting_section = ('<section><h2>Project lighting</h2><p>All camera shots · '
-                            f'<strong data-studio-selection>{esc(selected)}</strong></p>'
-                            '<div style="display:flex;flex-wrap:wrap">' + ''.join(cards) + '</div></section>')
-        result = result.replace('<section><h2>Scene-by-scene production plan', lighting_section + '<section><h2>Scene-by-scene production plan')
+    options = read_json(STUDIO/'assets/styles/studio-lighting.json')
+    config = plan.get('lighting') or {}
+    selected = next((o['name'] for o in options if o['id'] == config.get('look')), config.get('preset', 'Off'))
+    cards = []
+    for option in options:
+        filename = 'lighting-' + option['id'] + '.jpg'
+        sample = folder/'assets'/filename
+        if not sample.is_file():
+            sample = effects_root()/'assets/reference-previews'/filename
+        cards.append(f'<figure><img width="125" alt="{esc(option["name"])} example" src="{link(sample)}">'
+                     f'<figcaption>{esc(option["name"])}</figcaption></figure>')
+    lighting_section = ('<section><h2>Project lighting</h2><p>All camera shots · '
+                        f'<strong data-studio-selection>{esc(selected)}</strong></p>'
+                        '<div style="display:flex;flex-wrap:wrap">' + ''.join(cards) + '</div></section>')
+    result = result.replace('<section><h2>Scene-by-scene production plan', lighting_section + '<section><h2>Scene-by-scene production plan')
     result=result.replace('{{TAKES}}',''.join(takes)).replace('{{ROWS}}',''.join(rows))
     if not plan.get('visual_selection'):
         summary=f'{cursor:.1f}s timing draft · visual choices pending · source frames before effects'
