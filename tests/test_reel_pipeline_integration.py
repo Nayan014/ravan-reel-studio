@@ -58,7 +58,7 @@ class PipelineIntegration(unittest.TestCase):
      # Music-only revision reuses all approved visual stills AND full effected videos.
      rp.choose_music('test',None);record=rw.read_json(f/'preview.json');rw.approve('test',record['id'],'Synthetic music revision');rp.render('test')
      self.assertEqual(stamp,{str(p):p.stat().st_mtime_ns for p in clips})
-     # Caption revision needs fresh frames but reuses caption-free full Vibha video.
+     # Caption revision needs fresh frames but reuses the caption-free full effects video.
      updated=rw.read_json(f/'plan.json');updated['shots'][0]['captions_visible']=False;rw.write_json(f/'plan.json',updated)
      rp.preview('test');record=rw.read_json(f/'preview.json');rw.approve('test',record['id'],'Synthetic caption revision');rp.render('test')
      self.assertEqual(stamp,{str(p):p.stat().st_mtime_ns for p in clips})
@@ -83,7 +83,7 @@ class PipelineIntegration(unittest.TestCase):
    for i,frequency in enumerate([440,770],1):
     file=f/f'raw/{i}.mp4'
     rw.run(['ffmpeg','-y','-v','error','-f','lavfi','-i','color=c=black:s=180x320:r=60:d=1','-f','lavfi','-i',f'aevalsrc=sin(2*PI*{frequency}*t)*between(t\\,0.2\\,0.5):s=48000:d=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',file])
-    shots.append({'id':f'{i:02d}','source':file.name,'source_sha256':rw.digest(file),'clip':[0,1],'say':'Tone','words':[{'text':'Tone','start':.2,'end':.5}],'caption_pages':['Tone'],'text_confirmed':True,'layout':'full','focus':[.5,.4],'vibha':{'status':'none','effects':[]},'remotion':{'status':'none'}})
+    shots.append({'id':f'{i:02d}','source':file.name,'source_sha256':rw.digest(file),'clip':[0,1],'say':'Tone','words':[{'text':'Tone','start':.2,'end':.5}],'caption_pages':['Tone'],'text_confirmed':True,'layout':'full','focus':[.5,.4],'effects':{'status':'none','effects':[]},'remotion':{'status':'none'}})
    p={'pipeline_version':2,'renderer':'hyperframes','title':'Synthetic voice-sync test','style':'flat','palette':'clay','phase':'recorded','visual_selection':'Synthetic test','shots':shots,'output_profile':profile(180,320,'60'),'audio':{**defaults(),'music':None}}
    rw.write_json(f/'plan.json',p)
    with patch.object(rw,'project',return_value=f):

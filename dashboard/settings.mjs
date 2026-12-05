@@ -118,8 +118,18 @@ const SETTINGS_MODAL_HTML = `
           <div class="form-group">
             <label for="set-preferredEffectCategory">Preferred effects group</label>
             <select id="set-preferredEffectCategory" name="preferredEffectCategory">
-              <option value="Techno Ravan Effects">Techno Ravan Effects</option>
-              <option value="Vibha Effects">Vibha Effects</option>
+              <option value="Any">Any</option>
+              <option value="Camera moves">Camera moves</option>
+              <option value="Presenter">Presenter</option>
+              <option value="Text">Text</option>
+              <option value="Overlays">Overlays</option>
+              <option value="Colour">Colour</option>
+              <option value="Transitions">Transitions</option>
+              <option value="Layouts">Layouts</option>
+              <option value="Focus">Focus</option>
+              <option value="Maps">Maps</option>
+              <option value="Explainer content">Explainer content</option>
+              <option value="Brands">Brands</option>
             </select>
           </div>
           <div class="form-group full-width">

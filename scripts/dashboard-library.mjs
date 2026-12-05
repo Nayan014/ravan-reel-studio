@@ -63,9 +63,8 @@ export function mediaPath(root, name) {
   const [top, group, id] = parts;
   const projectMedia = top === 'outputs' && projectKinds.includes(group) && validId(id || '') && parts.length >= 4;
   const inputMedia = top === 'inputs' && parts.length >= 2 && (video.test(name) || image.test(name) || /\.(wav|mp3|m4a)$/i.test(name));
-  const reference = name.startsWith('docs/effect-gallery/') && image.test(name);
   const effectPreview = name.startsWith(effectPreviews) && parts.length === 4 && image.test(name);
-  if (!projectMedia && !inputMedia && !reference && !effectPreview) throw Error('Outside media locations');
+  if (!projectMedia && !inputMedia && !effectPreview) throw Error('Outside media locations');
   if (!mediaTypes[extname(name).toLowerCase()]) throw Error('Unsupported file');
   const base = effectPreview ? effectsDir(root) : realpathSync(root);
   if (!base) throw Error('Missing media');

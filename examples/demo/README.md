@@ -1,6 +1,6 @@
 # Synthetic dashboard demo
 
-This six-second portrait video contains generated colour cards and quiet test tones. It contains **no personal recordings, faces or spoken voice**. The on-screen text is graphic labelling, not transcribed captions. It demonstrates dashboard playback, covers, posting copy and downloads; it is not a showcase of Vibha effects or an approved workflow render.
+This six-second portrait video contains generated colour cards and quiet test tones. It contains **no personal recordings, faces or spoken voice**. The on-screen text is graphic labelling, not transcribed captions. It demonstrates dashboard playback, covers, posting copy and downloads; it is not an effects showcase or an approved workflow render.
 
 From the repository root, run `npm start` for automatic setup and browser opening. For a demo-only install without production dependencies, run `npm run demo`, then `npm run dashboard`. The installer copies this package into `outputs/reels/synthetic-demo` and refuses to overwrite an existing project. Installed demo files remain ignored by Git, just like every other generated output.
 

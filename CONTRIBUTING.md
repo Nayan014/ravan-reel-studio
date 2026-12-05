@@ -40,4 +40,4 @@ Videos and audio outside the usual input/output folders are also excluded. The o
 
 ## Changes and attribution
 
-Document behavior and setup changes. Run the focused checks for the affected path; UI changes should be checked at desktop and narrow widths. Keep sample media synthetic or demonstrably licensed. Preserve Vibha's engine credit, Techno Reel dashboard/renderer notices, Hyperframes attribution and each bundled asset's licence. Record changes to the effects engine in the AI Brain effects package's `SOURCE.md`.
+Document behavior and setup changes. Run the focused checks for the affected path; UI changes should be checked at desktop and narrow widths. Keep sample media synthetic or demonstrably licensed. Preserve Techno Reel dashboard/renderer notices, Hyperframes attribution and each bundled asset's licence. Make effects engine changes in the AI Brain effects package and keep the licence file next to each asset it bundles.

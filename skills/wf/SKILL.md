@@ -20,7 +20,7 @@ For bare `/wf`, `/wf help`, `/wf commands`, or an unknown subcommand, show this 
 | Pick | Shortcut | What it does |
 | --- | --- | --- |
 | 1 | `/wf-video` | Guided edit with recent videos, sample choices and approval of actual frames before rendering |
-| 2 | `/wf-gallery` | Show all 51 effect samples and three bonus looks |
+| 2 | `/wf-gallery` | Show sample images of every effect, grouped by category |
 | 3 | `/wf-effects` | Use a named effect directly |
 | 4 | `/wf-resume` | Continue a saved guided edit |
 | 5 | `/wf-reel-plan` | Create a portrait reel from an idea, existing footage or a saved project |
@@ -31,20 +31,19 @@ Keep the space based forms `/wf video-edit`, `/wf gallery`, `/wf effects <detail
 
 Map 1 to video-edit, 2 to gallery, 3 to effects, 4 to resume, 5 to reel-plan, 6 to video-plan and 7 to repurpose. An explicit `/wf 1` through `/wf 7` uses that mapping. Accept a bare numeric or action-name reply only while this workflow menu is the pending question. Never intercept numbers belonging to a video picker, effect gallery choice, preview approval or another active workflow stage. Forward any remaining user details to the chosen route. `/wf reel-plan`, `/wf video-plan` and `/wf repurpose` alias their workflow skills. The global `/wf-publish` builds a publishing pack for any finished video. `/wf-reel` and `/wf reel` have been removed as public commands; explain the replacement entry point if invoked.
 
-Mention that every effect name and bonus look from `../effects/SKILL.md`, including Techno Ravan `ravan-*` effects, remains usable through the effects route, and that a missing effect can be created there. Do not flood the menu with all 51 names. The direct shortcut `/wf-nafay` also opens the Nafay editor. Menu choice 1 offers Vibha or Nafay for a new run. The old plain language command `Start video edit` also remains an alias.
+Mention that every effect in `../effects/SKILL.md` is usable by name through the effects route, and that a missing effect can be created there. Do not flood the menu with every effect name. The old plain language command `Start video edit` also remains an alias.
 
-Natural studio lighting is an optional Vibha treatment, separate from those 51 numbers. `/wf effects studio-light` uses the direct effects route; reel/video plans can enable it before graphics. Read `docs/STUDIO_LIGHTING.md` and preserve actual-frame approval. Do not change menu numbering or apply lighting automatically.
+Natural studio lighting is an optional treatment the effects engine applies before every other effect, set through a plan's `lighting` field rather than chosen as an effect. For lighting on its own, follow `../studio-lighting/SKILL.md`; reel/video plans can enable it per project or shot. Read `docs/STUDIO_LIGHTING.md` and preserve actual-frame approval. Do not change menu numbering or apply lighting automatically.
 
 ## Routes
 
 - `reel-plan`: Read `../wf-reel-plan/SKILL.md`. Use the idea, suggestions, footage or resume entry and continue through final portrait export in the same workflow.
 - `video-plan`: Read `../wf-video-plan/SKILL.md`. Use the idea, suggestions, footage or resume entry and continue through final landscape YouTube export in the same workflow.
 - `repurpose`: Read `../wf-repurpose/SKILL.md`. Pick Shorts from one long recording, produce each through `reel-plan` with all its approvals, then offer `../wf-publish/SKILL.md`.
-- `nafay`: Read `../wf-nafay/SKILL.md`. `/wf-nafay` and `/wf nafay` start or resume the standalone Nafay editor with cut, graphics-plan, actual-frame and audio approvals.
 - `video-edit`: Read `../video-edit/SKILL.md` and follow it, preserving any user notes after the subcommand. Begin at its video selection stage. Wait for each choice and for explicit approval of actual preview frames before rendering. Do not ask the user to invoke another command to continue.
-- `effects`: Read `../effects/SKILL.md` and handle the trailing effect request as a direct effects request. For example, `/wf effects orbit from 3 to 6 seconds` forwards `orbit from 3 to 6 seconds`. If the clip or effect is missing, ask for it using that skill's workflow. Do not replace or rename the existing effects.
-- `gallery`: Display `docs/effect-gallery/effects-1.jpg` through `effects-6.jpg` using the host's image display capability. These are dummy reference samples, not the user's actual frames. Label them with their catalogue numbers and offer the illustrated PDF. Then show the Techno Ravan effects from `../effects/references/custom-catalogue.json` with their preview images and `TR` ids, if any are registered. Do not create a session or start rendering.
-- `resume`: If a supplied saved project has renderer nafay under outputs/videos/, resume it with `../wf-nafay/SKILL.md`. Otherwise read `../video-edit/SKILL.md`. Run its helper's `status --session ID`, then continue the pending stage using the saved session rather than starting again. If the session needs sample selection, show its samples. If it needs preview approval, show its actual saved frames and plan and ask for approval. An approved plan may render only if the helper still accepts its recorded approval. If already rendered, return the saved video path. If no session identifier was provided, ask for one.
+- `effects`: Read `../effects/SKILL.md` and handle the trailing effect request as a direct effects request. For example, `/wf effects punch-in from 3 to 6 seconds` forwards `punch-in from 3 to 6 seconds`. If the clip or effect is missing, ask for it using that skill's workflow. Do not rename the existing effects.
+- `gallery`: Display the contact sheet `../effects/assets/preview.jpg` using the host's image display capability, then offer one category at a time from `../effects/references/catalogue.json` (`category`, for example Camera moves, Text, Maps), showing each effect's `assets/reference-previews/<name>.jpg` with its name and `use`. For lighting, show `lighting-softbox.jpg` and `lighting-wall-accents.jpg` from the same folder. These are reference samples, not the user's edit. A trailing argument such as `/wf gallery maps` shows that category directly. Do not create a session or start rendering.
+- `resume`: Read `../video-edit/SKILL.md`. Run its helper's `status --session ID`, then continue the pending stage using the saved session rather than starting again. If the session needs sample selection, show its samples. If it needs preview approval, show its actual saved frames and plan and ask for approval. An approved plan may render only if the helper still accepts its recorded approval. If already rendered, return the saved video path. If no session identifier was provided, ask for one.
 
 ## Discovery
 
