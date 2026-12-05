@@ -29,14 +29,15 @@ class TextLayersTests(unittest.TestCase):
             with self.assertRaises(ValueError):validate_layers([{**LAYER,**change}])
         with self.assertRaises(ValueError):validate_layers([LAYER,LAYER])
     def test_effects_cli_renders_saved_text_layers_in_an_actual_still(self):
-        from video_workflow import run,runtime,effects_root
+        from video_workflow import run,runtime
+        from effect_plans import still_command
         import numpy as np
         from PIL import Image
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/'source.mp4';plan=root/'plan.json';still=root/'still.png'
             run(['ffmpeg','-y','-v','error','-f','lavfi','-i','color=black:s=180x320:r=12:d=1','-c:v','libx264','-pix_fmt','yuv420p',source])
-            plan.write_text(json.dumps({'effects':[{'fx':'lean-in','start':0,'end':1}],'text_layers':[LAYER]}))
-            run([runtime(),effects_root()/'scripts/fx.py','--plan',plan,source,still,'--still','0.5','--width','180'])
+            plan.write_text(json.dumps({'effects':[{'effect':'punch-in','start':0,'end':1}],'text_layers':[LAYER]}))
+            run(still_command(runtime(),plan,source,still,[0.5],180))
             pixels=np.asarray(Image.open(still).convert('RGB'))
             self.assertGreater(int(((pixels[:,:,0]>200)&(pixels[:,:,1]>140)&(pixels[:,:,2]<60)).sum()),15)
     def test_remotion_assembly_stages_the_shared_raster(self):

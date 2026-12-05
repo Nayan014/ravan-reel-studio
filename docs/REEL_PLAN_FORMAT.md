@@ -27,7 +27,7 @@ Each scene or meaningful visual beat needs these columns:
 2. **What I say**: exact spoken words for that scene, matching the full script.
 3. **Picture and source**: explain what is visible and where it comes from: the user's recording, a real screenshot, or a proposed visual asset. Keep the real recorded voice under visual treatments. Do not show raw crop or scaling math here.
 4. **CC on screen**: exact spoken words broken into short caption pages. Show page breaks clearly.
-5. **Effects**: write **None**, or choose from the catalogue with its verified visual-guide number, canonical name and visual preview. In the interactive review, select effects directly from the dropdown to preview appearance on that row. The redundant finishing column is retired.
+5. **Effects**: write **None**, or choose from the catalogue by effect name (for example `punch-in`) with its visual preview. In the interactive review, select effects from the dropdown, grouped by category, to preview appearance on that row. The redundant finishing column is retired.
 
 ## Safe Area & Platform UI Handling
 
@@ -39,10 +39,10 @@ Each scene or meaningful visual beat needs these columns:
 ## Visual preferences and decisions
 
 - Prefer clear developer typography: upright bold or monospace headings, controlled glow and readable edges. Avoid decorative italic name/AI lettering, blurred red titles and caption pills. Use bold outlined captions when requested; omit a scene's captions when its headline already carries the same idea. Tool-logo sequences should use original icons without added white cards or repeated names. Keep these as style preferences, not automatic effect approval.
-- New reels use Vibha effects followed by Hyperframes. Keep captions separate from Vibha treatments and use Hyperframes for captions and final assembly, including the chosen transitions, camera moves and sound. Do not silently substitute Remotion captions. Record any explicitly delegated self-review/final-output authorization for that reel separately; it does not change the default preview approval policy.
+- New reels use the effects engine followed by Hyperframes. Keep captions separate from effect treatments and use Hyperframes for captions and final assembly, including the chosen transitions, camera moves and sound. Do not silently substitute Remotion captions. Record any explicitly delegated self-review/final-output authorization for that reel separately; it does not change the default preview approval policy.
 - Aim for approximately 70% real person on screen and 30% graphics when appropriate. Show the proposed split; timings remain estimates until the take is edited.
 - Recommend a coordinated sequence with varied placement and motion. Avoid repeating behind-the-head text for every idea. A simple cut or an effect-free moment is valid.
-- Always include catalogue numbers beside Vibha effect names. Clearly distinguish alternatives from effects intended to run together.
+- Always use the catalogue's effect names; effects have no numbers. Charts, timelines, counters and maps use only numbers and places the creator gave, and no effect covers the face. Clearly distinguish alternatives from effects intended to run together.
 - All suggested effects and graphics remain pending the creator's final selection. Script acceptance does not approve effects, graphics or a final render.
 - State real tool readiness accurately. The combined workflow bundles Techno Reel locally under `tools/techno-reel`, invoked through `.agents/skills/wf-reel-plan/references/production.md`. The original sibling project remains separate. Re-check the helper doctor and renderer test status before claiming readiness.
 - Follow the existing workflow for actual preview frames and explicit approval before rendering the full video.

@@ -79,7 +79,7 @@ warnings without breaking the rest of the library. The dashboard does not create
 checks, and export metadata are displayed as historical records; the dashboard does not rerun
 validation or certify that those records match the current files.
 
-Creation, effects, and rendering stay with the editing agent. The interactive review page accepts script, scene and individual frame feedback, music selection and explicit stage-specific approval. Direct visual editing uses Hyperframes Studio. The agent processes these submissions through the existing workflow checks. See [Clickable workflow reviews](WORKFLOW_REVIEW.md).
+Creation, effects, and rendering stay with the editing agent. The interactive review page accepts script, scene and individual frame feedback, music selection and explicit stage-specific approval. The effect picker lists the effects catalogue grouped by category, by name. Direct visual editing uses Hyperframes Studio. The agent processes these submissions through the existing workflow checks. See [Clickable workflow reviews](WORKFLOW_REVIEW.md).
 
 ## Development and credits
 
@@ -91,9 +91,8 @@ npm run test:dashboard
 
 The dashboard's layout and server patterns are adapted from
 [Techno Reel](https://github.com/Nayan014/techno-reel) by Nayan V. Its MIT notice is preserved
-in `dashboard/LICENSE`. Effects originate from
-[Vibha Ramprakash's video effects](https://github.com/Vibha-Ramprakash/claude-video-effects),
-with their notices in the effects package (`LICENSE` and `SOURCE.md`, mounted at `.agents/skills/effects/`).
+in `dashboard/LICENSE`. Effects come from our own effects engine in the AI Brain, mounted at
+`.agents/skills/effects/`, with a licence file next to each bundled asset.
 This dashboard does not change the licences of the renderers, media, fonts, or dependencies.
 
 The studio dashboard is separate from the bundled renderer dashboard. Existing workflow formats,
@@ -107,6 +106,6 @@ The Videos filter discovers planned and exported YouTube projects under `outputs
 
 A selected reference appears as a saved style record and in production review summaries. Its pinned profile and readable notes are available in project supporting files. Original reference videos remain in the private root references/ folder.
 
-## Nafay projects
+## Projects from the removed 3D editor
 
-Standalone Nafay edits use renderer nafay under outputs/videos/. The Videos category shows their source, plans, actual frame reviews, voice/effects preview, exports and cover. They use Nafay's graphics editor in chat. Hyperframes Studio is available for Hyperframes projects.
+The standalone 3D motion-graphics editor was removed. Older projects made with it no longer open; their review page says the editor was removed.

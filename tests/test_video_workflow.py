@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 spec = importlib.util.spec_from_file_location('workflow', ROOT / 'scripts/video_workflow.py')
 workflow = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(workflow)
+import effect_plans  # noqa: E402
 
 
 class WorkflowTests(unittest.TestCase):
@@ -21,18 +22,23 @@ class WorkflowTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.workspace = patch.object(workflow, 'STUDIO', self.root)
         self.workspace.start()
+        self.plans = patch.object(effect_plans, 'STUDIO', self.root)
+        self.plans.start()
         (self.root / 'inputs').mkdir()
         skill = self.root / '.agents/skills/effects'
         (skill / 'references').mkdir(parents=True)
         (skill / 'SKILL.md').write_text('mounted effects skill')
         (skill / 'scripts').mkdir()
-        (skill / 'scripts/fx.py').write_text('test renderer version')
+        (skill / 'scripts/effects.py').write_text('test renderer version')
         (skill / 'scripts/text_layers.py').write_text('test text renderer version')
+        (skill / 'assets').mkdir()
+        (skill / 'assets/preview.jpg').write_bytes(b'contact sheet')
         (skill / 'fonts').mkdir()
         (skill / 'fonts/Inter.ttf').write_bytes(b'test font version')
         (skill / 'references/catalogue.json').write_bytes((ROOT / '.agents/skills/effects/references/catalogue.json').read_bytes())
 
     def tearDown(self):
+        self.plans.stop()
         self.workspace.stop()
         self.temp.cleanup()
 
@@ -51,14 +57,13 @@ class WorkflowTests(unittest.TestCase):
         folder, session = self.selected()
         info = folder / 'analysis.json'
         workflow.write_json(info, {'duration': 12, 'fps': 30, 'has_audio': True})
-        session.update({'chosen_id': '6', 'analysis': workflow.relative(info), 'width': 360})
-        plan = {'effects': [{'fx': 'backdrop-word', 'start': 2, 'end': 4, 'text': 'CREATE'}]}
+        session.update({'chosen_id': 'word-behind', 'chosen_ids': ['word-behind'], 'analysis': workflow.relative(info), 'width': 360})
+        plan = {'effects': [{'effect': 'word-behind', 'start': 2, 'end': 4, 'text': 'CREATE'}]}
         if assets:
-            covers = self.root / 'inputs/covers'
-            covers.mkdir()
-            (covers / 'one.jpg').write_bytes(b'cover image')
-            session['chosen_id'] = '4'
-            plan['effects'][0] = {'fx': 'orbit', 'start': 2, 'end': 4, 'images': 'inputs/covers'}
+            screen = self.root / 'inputs/screen.png'
+            screen.write_bytes(b'screenshot')
+            session.update({'chosen_id': 'screen-frame', 'chosen_ids': ['screen-frame']})
+            plan['effects'][0] = {'effect': 'screen-frame', 'start': 2, 'end': 4, 'media': 'inputs/screen.png'}
         workflow.write_json(folder / 'plan.json', plan)
         frame, overview = folder / 'frame.png', folder / 'overview.jpg'
         frame.write_bytes(b'actual preview bytes'); overview.write_bytes(b'overview bytes')
@@ -68,14 +73,11 @@ class WorkflowTests(unittest.TestCase):
         workflow.save_session(folder, session)
         return folder, session
 
-    def test_catalogue_includes_techno_ravan_effects_from_the_mounted_package(self):
-        custom = self.root / '.agents/skills/effects/references/custom-catalogue.json'
-        custom.write_text(json.dumps([{'id': 'TR1', 'name': 'ravan-code-rain', 'preview': 'assets/reference-previews/ravan-code-rain.jpg',
-                                       'config': {'fx': 'ravan-code-rain', 'start': 0, 'end': 4}}]))
+    def test_catalogue_offers_named_effects_by_category(self):
         entries = workflow.catalogue()
-        self.assertEqual(entries['tr1']['name'], 'ravan-code-rain')
-        self.assertEqual((entries['tr1']['category'], entries['tr1']['author']), ('Techno Ravan Effects', 'Techno Ravan'))
-        self.assertEqual((entries['1']['category'], entries['1']['author']), ('Vibha Effects', 'Vibha'))
+        self.assertEqual(entries['map-route']['category'], 'Maps')
+        self.assertNotIn('studio-light', entries)        # applied by the workflow, never offered
+        self.assertTrue(all(name == row['id'] for name, row in entries.items()))
 
     def test_unmounted_effects_package_names_the_fix(self):
         (self.root / '.agents/skills/effects/SKILL.md').unlink()
@@ -95,14 +97,14 @@ class WorkflowTests(unittest.TestCase):
         current = workflow.preview_id(session)
         session['preview']['id'] = current
         workflow.save_session(folder, session)
-        self.assertEqual(workflow.engine_plan(plan)['effects'][0]['preset'], 'adaptive-studio')
+        self.assertEqual(workflow.engine_plan(plan)['lighting'], {'preset': 'adaptive-studio'})   # the engine applies it
         with self.assertRaisesRegex(ValueError, 'blocked'):
             workflow.render(session['id'])
         sample.write_bytes(b'replaced comparison')
         with self.assertRaisesRegex(ValueError, 'changed'):
             workflow.approve(session['id'], current, 'fixture review')
         with self.assertRaises(ValueError):
-            workflow.validated_plan(session, {**plan, 'effects':[{'fx':'orbit'}]})
+            workflow.validated_plan(session, {**plan, 'effects':[{'effect':'punch-in', 'start': 0, 'end': 1}]})
 
     def test_three_recent_arrivals_not_latest_modified(self):
         for name in ['first.mp4', 'second.MOV', 'third.webm', 'fourth.mp4']:
@@ -154,7 +156,7 @@ class WorkflowTests(unittest.TestCase):
             workflow.approve(session['id'], session['preview']['id'], '')
 
     def test_changes_to_plan_frames_source_or_engine_block_render(self):
-        for change in ('plan', 'frame', 'overview', 'source', 'engine', 'text_engine', 'text_layers', 'width'):
+        for change in ('plan', 'frame', 'overview', 'source', 'engine', 'text_engine', 'font', 'text_layers', 'width'):
             with self.subTest(change=change):
                 folder, session = self.reviewable()
                 workflow.approve(session['id'], session['preview']['id'], 'These frames and this plan look good')
@@ -167,9 +169,11 @@ class WorkflowTests(unittest.TestCase):
                 elif change == 'source':
                     (self.root / session['source']).write_bytes(b'changed source')
                 elif change == 'engine':
-                    (self.root / '.agents/skills/effects/scripts/fx.py').write_text('changed renderer')
+                    (self.root / '.agents/skills/effects/scripts/effects.py').write_text('changed renderer')
                 elif change == 'text_engine':
                     (self.root / '.agents/skills/effects/scripts/text_layers.py').write_text('changed text renderer')
+                elif change == 'font':
+                    (self.root / '.agents/skills/effects/fonts/Inter.ttf').write_bytes(b'changed font')
                 elif change == 'text_layers':
                     path=self.root/session['plan']; data=workflow.read_json(path)
                     data['text_layers']=[{'id':'label','text':'CREATE','color':'#ffffff','fontSize':72,'x':.08,'y':.15}]
@@ -184,7 +188,7 @@ class WorkflowTests(unittest.TestCase):
     def test_screenshot_changes_invalidate_approval(self):
         _, session = self.reviewable(assets=True)
         workflow.approve(session['id'], session['preview']['id'], 'Approved')
-        (self.root / 'inputs/covers/one.jpg').write_bytes(b'changed cover')
+        (self.root / 'inputs/screen.png').write_bytes(b'changed screenshot')
         with self.assertRaisesRegex(ValueError, 'changed'):
             workflow.render(session['id'])
 
@@ -200,8 +204,8 @@ class WorkflowTests(unittest.TestCase):
                 normalized = workflow.validated_plan(session, plan)
                 self.assertEqual(normalized['lighting'], plan['lighting'])
                 compiled = workflow.engine_plan(normalized)
-                self.assertEqual([e['fx'] for e in compiled['effects']], ['studio-light', 'backdrop-word'])
-                self.assertNotIn('lighting', compiled)
+                self.assertEqual([e['effect'] for e in compiled['effects']], ['word-behind'])
+                self.assertEqual(compiled['lighting'], plan['lighting'])   # the engine applies it before effects
                 times = workflow.preview_times(normalized, {'duration': 12, 'fps': 30})
                 self.assertTrue(any(t < 2 for t in times))
                 self.assertTrue(any(t > 10 for t in times))
@@ -221,10 +225,14 @@ class WorkflowTests(unittest.TestCase):
 
     def test_plan_matches_the_users_selected_image_and_duration(self):
         _, session = self.reviewable()
-        with self.assertRaisesRegex(ValueError, 'chosen image'):
-            workflow.validated_plan(session, {'effects': [{'fx': 'orbit', 'start': 2, 'end': 4}]})
+        with self.assertRaisesRegex(ValueError, 'each chosen effect'):
+            workflow.validated_plan(session, {'effects': [{'effect': 'punch-in', 'start': 2, 'end': 4}]})
         with self.assertRaisesRegex(ValueError, 'inside the selected video'):
-            workflow.validated_plan(session, {'effects': [{'fx': 'backdrop-word', 'start': 2, 'end': 20}]})
+            workflow.validated_plan(session, {'effects': [{'effect': 'word-behind', 'start': 2, 'end': 20, 'text': 'A'}]})
+        with self.assertRaisesRegex(ValueError, 'unknown option'):
+            workflow.validated_plan(session, {'effects': [{'effect': 'word-behind', 'start': 2, 'end': 4, 'text': 'A', 'color': '#fff'}]})
+        with self.assertRaisesRegex(ValueError, 'set text'):
+            workflow.validated_plan(session, {'effects': [{'effect': 'word-behind', 'start': 2, 'end': 4}]})
         with self.assertRaisesRegex(ValueError, 'each chosen effect'):
             workflow.validated_plan(session, {'effects': []})
 
@@ -233,23 +241,25 @@ class WorkflowTests(unittest.TestCase):
         session['recommendations'] = 'already shown'
         workflow.save_session(folder, session)
         workflow.approve(session['id'], session['preview']['id'], 'Approved')
-        workflow.choose(session['id'], '49,5,6')
+        workflow.choose(session['id'], 'strike-word,punch-in,word-behind')
         _, current = workflow.load_session(session['id'])
-        self.assertEqual(current['chosen_id'], '49')
-        self.assertEqual(current['chosen_ids'], ['49', '5', '6'])
+        self.assertEqual(current['chosen_id'], 'strike-word')
+        self.assertEqual(current['chosen_ids'], ['strike-word', 'punch-in', 'word-behind'])
         self.assertNotIn('approval', current)
         plan = {'effects': [
-            {'fx': 'lean-in', 'start': 1.9, 'end': 3.75, 'zoom': 1.15},
-            {'fx': 'huge-strike', 'start': .55, 'end': 1.8, 'text': 'DEVELOPER'},
-            {'fx': 'backdrop-word', 'start': 2.65, 'end': 3.75, 'text': 'CEO'}]}
+            {'effect': 'punch-in', 'start': 1.9, 'end': 3.75, 'zoom': 1.15},
+            {'effect': 'strike-word', 'start': .55, 'end': 1.8, 'text': 'DEVELOPER'},
+            {'effect': 'word-behind', 'start': 2.65, 'end': 3.75, 'text': 'CEO'}]}
         self.assertEqual(workflow.validated_plan(current, plan), plan)
         with self.assertRaisesRegex(ValueError, 'each chosen effect'):
             workflow.validated_plan(current, {'effects': plan['effects'][:2]})
         duplicate = {'effects': [plan['effects'][0], plan['effects'][1], plan['effects'][1]]}
-        with self.assertRaisesRegex(ValueError, 'without duplicates'):
+        with self.assertRaisesRegex(ValueError, 'exactly once'):
             workflow.validated_plan(current, duplicate)
-        with self.assertRaisesRegex(ValueError, 'distinct catalogue'):
-            workflow.choose(session['id'], '6,6')
+        with self.assertRaisesRegex(ValueError, 'distinct effect names'):
+            workflow.choose(session['id'], 'punch-in,punch-in')
+        with self.assertRaisesRegex(ValueError, 'distinct effect names'):
+            workflow.choose(session['id'], '6')        # numbered ids belong to the earlier effects
 
     def test_preview_samples_cover_each_effect_window(self):
         plan = {'effects': [{'start': 0, 'end': 1}, {'start': 5, 'end': 6}, {'start': 8, 'end': 10}]}
@@ -260,9 +270,9 @@ class WorkflowTests(unittest.TestCase):
 
     def test_changing_any_effect_in_a_combined_plan_blocks_render(self):
         folder, session = self.reviewable()
-        session['chosen_ids'] = ['6', '49']
+        session['chosen_ids'] = ['word-behind', 'strike-word']
         data = workflow.read_json(folder / 'plan.json')
-        data['effects'].append({'fx': 'huge-strike', 'start': 0, 'end': 1, 'text': 'DEVELOPER'})
+        data['effects'].append({'effect': 'strike-word', 'start': 0, 'end': 1, 'text': 'DEVELOPER'})
         workflow.write_json(folder / 'plan.json', data)
         session['preview']['id'] = workflow.preview_id(session)
         workflow.save_session(folder, session)
@@ -277,18 +287,18 @@ class WorkflowTests(unittest.TestCase):
         session['recommendations'] = 'already shown'
         workflow.save_session(folder, session)
         workflow.approve(session['id'], session['preview']['id'], 'Approved')
-        workflow.choose(session['id'], 'B1')
+        workflow.choose(session['id'], 'spotlight')
         _, current = workflow.load_session(session['id'])
-        self.assertEqual(current['chosen_id'], 'b1')
+        self.assertEqual(current['chosen_id'], 'spotlight')
         self.assertNotIn('preview', current)
         self.assertNotIn('approval', current)
-        plan = {'effects': [{'fx': 'spotlight', 'look': 'sparkle', 'start': 2, 'end': 4, 'text': 'SHINE'}]}
+        plan = {'effects': [{'effect': 'spotlight', 'start': 2, 'end': 4}]}
         self.assertEqual(workflow.validated_plan(current, plan), plan)
 
     def test_transcription_failure_is_reported_without_inventing_speech(self):
         folder, session = self.selected()
         def fake_run(command, log=None):
-            if any(str(p).endswith('words.py') for p in command):
+            if any(str(p).endswith('speech_batch.py') for p in command):
                 raise ValueError('Transcription model unavailable offline')
             Path(command[-1]).write_bytes(b'extracted media')
             return ''

@@ -4,21 +4,21 @@ Use the [studio-lighting skill](../skills/studio-lighting/SKILL.md) for adaptive
 
 For a stronger studio look use `{"lighting":{"preset":"adaptive-studio","look":"softbox"},"effects":[]}`. It shapes a broad key from above, lowers room exposure and adds a cool pool of reflected light. Calibrated displays retain their recorded image.
 
-For a standalone before-and-after review use `scripts/video_workflow.py lighting-preview "inputs/take.mov"` with the effects Python. The returned session contains matched stills and a short motion sample with the recording's audio. Open the edits frame review and obtain approval before export. For the direct renderer, the equivalent named command is `fx.py studio-light … --opt preset=adaptive-studio`.
+For a standalone before-and-after review use `scripts/video_workflow.py lighting-preview "inputs/take.mov"` with the effects Python. The returned session contains matched stills and a short motion sample with the recording's audio. Open the edits frame review and obtain approval before export. For the direct renderer, the equivalent is `effects.py still --plan lighting.json SOURCE OUT.png --at 1.4 --comparison OUT.mp4` with `{"lighting":{"preset":"adaptive-studio"},"effects":[]}`. The comparison writes original | treated stills plus a 3-second side-by-side clip with sound.
 
 ## Project lighting in the plan
 
-Choose **Studio softbox**, **Blue/red wall lights** or **Off** in the single section above the scene table. The whole-project choice replaces per-shot look overrides and keeps camera-specific geometry. For the coloured look use `{"preset":"adaptive-studio","look":"wall-accents"}`. Set normalized `accent_centers` for blue and red at the wall beside the artwork and above the display. Use `screen_regions` to protect display content. Plans can store geometry separately as `lighting_calibration` at project or shot level. The [wall lights skill](../skills/studio-wall-lights/SKILL.md) covers placement and review.
+Choose **Studio softbox**, **Blue/red wall lights** or **Off** in the single section above the scene table. The whole-project choice replaces per-shot look overrides and keeps camera-specific geometry. For the coloured look use `{"preset":"adaptive-studio","look":"wall-accents"}`. Set normalized `accent_centers` for blue and red at the wall beside the artwork and above the display. Use `screen_regions` to protect display content. Plans can store geometry separately as `lighting_calibration` at project or shot level. The [wall lights skill](../skills/studio-wall-lights/SKILL.md) covers placement and review. Sample images `lighting-softbox.jpg` and `lighting-wall-accents.jpg` are in the effects package's `assets/reference-previews/`.
 
 ## Existing blue/red room look
 
-`studio-light` is an optional local treatment, separate from the 51 numbered effects. It uses the existing local person segmentation and face tracking, with muted blue/red room lights, a darker background and a small neutral face lift. It retains the recorded skin texture and facial shading; it does not generate a replacement face or reconstruct physical 3D lighting.
+`studio-light` is an optional local treatment, separate from the 43 named effects. It is hidden from the catalogue; the workflow applies it from the plan's `lighting`. It uses the existing local person segmentation and face tracking, with muted blue/red room lights, a darker background and a small neutral face lift. It retains the recorded skin texture and facial shading; it does not generate a replacement face or reconstruct physical 3D lighting.
 
-Keep lighting off unless the user selects it. Apply it to camera footage **before** camera moves, Vibha graphics, Hyperframes captions and final assembly. Existing stylized effects can subsequently change the look, including intentional monochrome scenes. Do not apply it as a final filter to a flattened reel with captions or logos.
+Keep lighting off unless the user selects it. Apply it to camera footage **before** camera moves, effect graphics, Hyperframes captions and final assembly. The effects engine applies the plan's `lighting` before every effect. Existing stylized effects can subsequently change the look, including intentional monochrome scenes. Do not apply it as a final filter to a flattened reel with captions or logos.
 
 ## Single-video plans
 
-Add lighting beside the existing effects in a guided video's plan. The selected numbered effects retain their normal sample-selection checks. For lighting alone, use the direct effects route with an empty effects list:
+Add lighting beside the existing effects in a guided video's plan. The selected named effects retain their normal sample-selection checks. For lighting alone, use the direct effects route with an empty effects list:
 
 ```json
 {
@@ -30,13 +30,13 @@ Add lighting beside the existing effects in a guided video's plan. The selected 
 From the studio root, inspect an actual still before rendering:
 
 ```sh
-.agents/skills/effects/.venv/bin/python .agents/skills/effects/scripts/fx.py --plan lighting.json inputs/clip.mp4 outputs/studio-check.png --still 1.4
+.agents/skills/effects/.venv/bin/python .agents/skills/effects/scripts/effects.py still --plan lighting.json inputs/clip.mp4 outputs/studio-check.png --at 1.4
 ```
 
-After the user approves the actual frame, render through the established workflow; a direct effect request can use the same command with an MP4 destination and no `--still`. The named shortcut also works:
+After the user approves the actual frame, render through the established workflow; a direct effect request can use `render` with the same plan and an MP4 destination:
 
 ```sh
-.agents/skills/effects/.venv/bin/python .agents/skills/effects/scripts/fx.py studio-light inputs/clip.mp4 outputs/clip-studio.mp4
+.agents/skills/effects/.venv/bin/python .agents/skills/effects/scripts/effects.py render --plan lighting.json inputs/clip.mp4 outputs/clip-studio.mp4
 ```
 
 The direct renderer retains source audio as AAC, like the other effects. For an existing project, retain its authoritative voice/music/SFX mix and single-audio-track assembly.
@@ -55,7 +55,7 @@ Set the top-level `lighting` in `plan.json` to apply the treatment to every take
 }
 ```
 
-This excerpt shows lighting fields only; keep the existing complete shot records, script, trims, words, captions, selected effects, output profile and audio. Both portrait reels and landscape YouTube projects use their established output dimensions and exact frame rate. The Vibha renderer owns this treatment; Nafay remains a separate editor.
+This excerpt shows lighting fields only; keep the existing complete shot records, script, trims, words, captions, selected effects, output profile and audio. Both portrait reels and landscape YouTube projects use their established output dimensions and exact frame rate. The effects engine owns this treatment.
 
 Inspect each shot's actual frames, including face/hair/hand edges, highlights, lighting consistency and effect interactions. Obtain current frame/audio approval before export. Lighting configuration, calibrated regions and renderer changes participate in approval fingerprints and invalidate relevant render caches. A frame with no confident person mask is left unchanged; review false detections and explicitly disable lighting on cutaways.
 

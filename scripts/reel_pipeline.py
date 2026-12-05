@@ -1,4 +1,4 @@
-"""Version 2: approved Vibha footage -> editable Hyperframes -> checked delivery."""
+"""Version 2: approved effects footage -> editable Hyperframes -> checked delivery."""
 import hashlib
 import html
 import json
@@ -7,6 +7,7 @@ import re
 import shutil
 import uuid
 from video_workflow import STUDIO, run, runtime, effects_root, read_json, write_json, digest, probe
+from effect_plans import engine_digest, render_command, still_command, still_files
 from media_profile import get_profile, frames_for, rate, validate_export
 from audio_library import prepare_audio, validate_audio, audio_file, digest_key
 from safe_area import caption_bounds, headline_bounds
@@ -165,15 +166,14 @@ def build(folder,plan,final_media=None):
 
 def clip_effects(folder,shot,output,final=False,times=None):
     effects=api().effects_for(folder,shot);source=normalize(folder,shot,output)
-    engine=[(str(p.relative_to(effects_root())),digest(p)) for name in ['scripts','fonts','models'] for p in sorted((effects_root()/name).rglob('*')) if p.is_file() and '__pycache__' not in p.parts]
-    key=digest_key([folder.parent.name,digest(source),effects,output,engine])
-    target=folder/'working/vibha'/key;target.mkdir(parents=True,exist_ok=True)
+    key=digest_key([folder.parent.name,digest(source),effects,output,engine_digest()])
+    target=folder/'working/effects'/key;target.mkdir(parents=True,exist_ok=True)
     if final:
         file=target/'effected.mp4'
         if not file.exists():
             if effects:
                 config=target/'effects.json';write_json(config,{'effects':effects})
-                run([runtime(),effects_root()/'scripts/fx.py','--plan',config,source,file,'--width',str(min(output['width'],output['height']))],target/'render.log')
+                run(render_command(runtime(),config,source,file,min(output['width'],output['height'])),target/'render.log')
             else: shutil.copyfile(source,file)
             validate_export(probe(file),output,frames_for(shot['clip'][1]-shot['clip'][0],output))
         return file
@@ -181,9 +181,8 @@ def clip_effects(folder,shot,output,final=False,times=None):
     missing=[t for t in times if not (target/f'at-{t:.6f}.png').exists()]
     if missing and effects:
         config=target/'effects.json';write_json(config,{'effects':effects})
-        run([runtime(),effects_root()/'scripts/fx.py','--plan',config,source,target/'frame.png','--still',','.join(str(t) for t in missing),'--warmup','--width',str(min(output['width'],output['height']))],target/'preview.log')
-        for t in missing:
-            found=target/'frame.png' if len(missing)==1 else target/f'frame_{t:.2f}.png'
+        run(still_command(runtime(),config,source,target/'frame.png',missing,min(output['width'],output['height'])),target/'preview.log')
+        for t,found in zip(missing,still_files(target/'frame.png',missing)):
             shutil.copyfile(found,target/f'at-{t:.6f}.png')
     elif missing:
         for t in missing: run(['ffmpeg','-y','-v','error','-ss',str(t),'-i',source,'-frames:v','1',target/f'at-{t:.6f}.png'])

@@ -1,6 +1,6 @@
 # Clickable workflow reviews
 
-Use this pattern for every workflow command and its aliases. Questions use native choice/input forms; in Codex prefer `request_user_input_async`. Free-form input forms still provide a Submit button. Do not simulate buttons in Markdown or treat preselected choices as submitted. Single edits retain their established flow. New reels use Vibha effects followed by Hyperframes finishing. Existing authored projects retain their renderer.
+Use this pattern for every workflow command and its aliases. Questions use native choice/input forms; in Codex prefer `request_user_input_async`. Free-form input forms still provide a Submit button. Do not simulate buttons in Markdown or treat preselected choices as submitted. Single edits retain their established flow. New reels use the effects engine followed by Hyperframes finishing. Existing authored projects retain their renderer.
 
 ## Present a review
 
@@ -20,7 +20,7 @@ Standalone older HTML plans remain supported with `--kind plans --id DRAFT --doc
 The interactive review interface (`/review/<kind>/<slug>`) structures review into three clean sequential stages:
 
 1. **Step 1: Initial plan** (`--stage plan` or `--stage script`):
-   - Shows full script first, one chronological scene table, and dummy reference cards for proposed visual effects.
+   - Shows full script first, one chronological scene table, and preview cards for proposed visual effects, picked by name from the catalogue grouped by category.
    - Sticky header action bar always visible at the top: shows current step, status, "Submit feedback" and "Approve initial plan" buttons.
    - Per-scene **Approve** button (e.g. `Approve Scene 01`) and per-scene **Submit feedback** button. When feedback is submitted for a scene, it immediately displays down below that scene.
    - No audio clutter, sound effect auditions, or raw draft history dumps.

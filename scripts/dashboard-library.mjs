@@ -63,9 +63,8 @@ export function mediaPath(root, name) {
   const [top, group, id] = parts;
   const projectMedia = top === 'outputs' && projectKinds.includes(group) && validId(id || '') && parts.length >= 4;
   const inputMedia = top === 'inputs' && parts.length >= 2 && (video.test(name) || image.test(name) || /\.(wav|mp3|m4a)$/i.test(name));
-  const reference = name.startsWith('docs/effect-gallery/') && image.test(name);
   const effectPreview = name.startsWith(effectPreviews) && parts.length === 4 && image.test(name);
-  if (!projectMedia && !inputMedia && !reference && !effectPreview) throw Error('Outside media locations');
+  if (!projectMedia && !inputMedia && !effectPreview) throw Error('Outside media locations');
   if (!mediaTypes[extname(name).toLowerCase()]) throw Error('Unsupported file');
   const base = effectPreview ? effectsDir(root) : realpathSync(root);
   if (!base) throw Error('Missing media');
@@ -186,7 +185,7 @@ function projectData(root, kind, id) {
 
   if (kind === 'edits' && session) {
     if (session.chosen_ids || session.chosen_id) {
-      initialSelection = (session.chosen_ids || [session.chosen_id]).map(num => `Effect #${num}`).join(', ');
+      initialSelection = (session.chosen_ids || [session.chosen_id]).join(', ');
     }
     if (session.analysis) {
       const analysisData = record(slash(relative(folder, resolve(root, session.analysis))));
@@ -198,7 +197,7 @@ function projectData(root, kind, id) {
       if (Array.isArray(recData?.recommendations)) {
         plannedEffects = recData.recommendations.map(r => ({
           id: r.id,
-          name: r.name || `Effect #${r.id}`,
+          name: r.name || String(r.id),
           reason: r.reason,
           timing: r.suggested_timing,
           previewUrl: r.sample ? mediaUrl(r.sample) : null,
@@ -207,19 +206,22 @@ function projectData(root, kind, id) {
     }
     const planFile = session.plan ? record(slash(relative(folder, resolve(root, session.plan)))) : plan;
     if (Array.isArray(planFile?.effects) && planFile.effects.length) {
-      plannedEffects = planFile.effects.map(e => ({
-        id: e.fx,
-        name: e.fx,
-        text: e.text || e.label || '',
-        timing: (e.start != null && e.end != null) ? `${Number(e.start).toFixed(2)}s - ${Number(e.end).toFixed(2)}s` : '',
-        reason: plannedEffects.find(r => r.name === e.fx || String(r.id) === String(e.fx))?.reason || '',
-      }));
+      plannedEffects = planFile.effects.map(e => {
+        const name = e.effect || e.fx;   // fx: plans saved with the earlier effects
+        return {
+          id: name,
+          name,
+          text: e.text || e.label || '',
+          timing: (e.start != null && e.end != null) ? `${Number(e.start).toFixed(2)}s - ${Number(e.end).toFixed(2)}s` : '',
+          reason: plannedEffects.find(r => r.name === name || String(r.id) === String(name))?.reason || '',
+        };
+      });
     }
   } else if (plan?.shots) {
     speech = plan.shots.map(s => s.say || s.expected_say).filter(Boolean).slice(0, 3).join(' ');
     if (plan.shots.length > 3) speech += ' ...';
     plannedEffects = plan.shots.map(s => {
-      const fxList = s.vibha?.effects?.map(e => e.id || e.fx) || [];
+      const fxList = (s.effects || s.vibha)?.effects?.map(e => e.id || e.fx) || [];
       const scene = s.remotion?.scene;
       return {
         id: s.id,
@@ -268,7 +270,7 @@ function projectData(root, kind, id) {
     ])),
     id, kind, fullyAiGenerated, projectType: plan?.project_type || (kind === 'videos' ? 'video' : kind === 'edits' ? 'edit' : 'reel'), title, path: local, updated: all[0]?.modified || statSync(folder).mtime.toISOString(),
     status: session?.stage ? String(session.stage).replace(/_/g, ' ') : primary ? 'export available' : plan ? 'planning' : 'files available',
-    renderer: typeof plan?.renderer === 'string' ? plan.renderer : kind === 'edits' ? 'Vibha effects' : plan ? 'remotion' : null,
+    renderer: typeof plan?.renderer === 'string' ? plan.renderer : kind === 'edits' ? 'Effects engine' : plan ? 'remotion' : null,
     primary, cover, covers, exports, captions, plans, previews, source, files: all, records, creativePlan, warnings: [...new Set(warnings)],
   };
 }

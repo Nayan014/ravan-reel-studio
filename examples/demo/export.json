@@ -10,5 +10,5 @@
   "fps": 30,
   "caption_ready": true,
   "generator": "examples/generate_demo.py",
-  "notice": "Pre-rendered demonstration only; not an approved workflow export or a Vibha effect showcase."
+  "notice": "Pre-rendered demonstration only; not an approved workflow export or an effects showcase."
 }

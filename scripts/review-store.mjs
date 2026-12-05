@@ -103,35 +103,9 @@ function context(root, kind, id, stage, document) {
     }
     const plan = add(`${base}/plan.json`), session = add(`${base}/session.json`);
     renderer=plan?.renderer||null;
-    if (['reels', 'videos'].includes(kind) && Array.isArray(plan?.shots) && renderer !== 'nafay')
+    if (renderer === 'nafay') throw new ReviewError('This project was made with the Nafay editor, which has been removed from the studio.');
+    if (['reels', 'videos'].includes(kind) && Array.isArray(plan?.shots))
       projectLighting = lightingPanel(root, base, plan);
-    if(renderer==='nafay') {
-      const trackFile=path=>{
-        if(!existsSync(path))return;
-        if(lstatSync(path).isSymbolicLink())throw new ReviewError('Nafay inputs cannot use symlinks.');
-        const name=slash(relative(root,path));
-        if(name===`${base}/working/nafay/edit.json`){
-          const data=parse(path);delete data.rendered;
-          files.push([name,hash(JSON.stringify(data))]);
-        }else files.push([name,hashFile(path)]);
-      };
-      const trackTree=path=>{
-        if(!existsSync(path))return;
-        if(lstatSync(path).isSymbolicLink())throw new ReviewError('Nafay inputs cannot use symlinks.');
-        for(const entry of readdirSync(path,{withFileTypes:true})){
-          if(entry.name==='__pycache__'||entry.name.endsWith('.pyc'))continue;
-          const file=join(path,entry.name);
-          if(entry.isSymbolicLink())throw new ReviewError('Nafay inputs cannot use symlinks.');
-          if(entry.isDirectory())trackTree(file);else if(entry.isFile())trackFile(file);
-        }
-      };
-      trackTree(join(root,base,'raw'));trackTree(join(root,base,'assets'));trackTree(join(root,base,'working/nafay/assets'));
-      for(const name of ['transcript.json','transcript_edited.json','edits.json','cut_plan.json','beats.json','story.js','cut.mp4','cut.wav','edit.json']) trackFile(join(root,base,'working/nafay',name));
-      const selected=plan.nafay?.style;
-      if(!/^[a-z-]+$/.test(selected||''))throw new ReviewError('Invalid Nafay style.');
-      for(const name of ['engine','scripts','assets/fonts',`styles/${selected}`])trackTree(join(bundled,'tools/nafay-video-editor',name));
-      for(const name of ['scripts/nafay_workflow.py','scripts/media_profile.py','assets/styles/nafay.json','.agents/skills/effects/requirements-nafay.txt','.agents/skills/effects/requirements-reel.txt'])trackFile(join(bundled,name));
-    }
     if(plan?.renderer==='hyperframes'){
       const track=path=>{
         if(!existsSync(path)||lstatSync(path).isSymbolicLink())return;
@@ -198,7 +172,7 @@ function context(root, kind, id, stage, document) {
       }
       return { audition,voice:s.narration?.kind||s.voice_mode||'source',id: String(s.id), text: String(s.say || s.expected_say || ''),timeline:preview?.mix_version===2&&stage==='frames'?preview.scene_audio_times?.[s.id]||[start,cursor]:[start,cursor],
       source:s.source||'Awaiting numbered recording',shootingNote:s.shooting_note||'',referenceNote:String(s.reference_note||''),clip:s.clip||null,
-      captions:renderer==='nafay'&&!plan.nafay?.captions?[]:s.caption_pages||[],effects:s.vibha||{},finish:s.hyperframes_note||(renderer==='nafay'?'Nafay 3D graphics and audio':'Hyperframes assembly, captions and audio'),
+      captions:s.caption_pages||[],effects:s.effects||s.vibha||{},finish:s.hyperframes_note||'Hyperframes assembly, captions and audio',
       sourceFrame:s.source_frame?mediaUrl(`${base}/${s.source_frame}`):null,focus:s.focus||[.5,.4],framing };});
     if(stage==='frames')for(const file of preview?.audio_files||[]){
       const name=isAbsolute(file)?slash(relative(root,file)):file;
@@ -209,15 +183,9 @@ function context(root, kind, id, stage, document) {
       const name = isAbsolute(session.plan) ? slash(relative(root, session.plan)) : session.plan.startsWith('outputs/') ? session.plan : `${base}/${session.plan}`;
       if (!name.startsWith(base + '/')) throw new ReviewError('Effect plan is outside this session.');
       const effects = add(name);
-      scenes = (Array.isArray(effects?.effects) ? effects.effects : []).map((e, i) => ({ id: String(i + 1).padStart(2, '0'), text: `${e.fx || 'Effect'} · ${e.start ?? 0}–${e.end ?? '?'} seconds` }));
+      scenes = (Array.isArray(effects?.effects) ? effects.effects : []).map((e, i) => ({ id: String(i + 1).padStart(2, '0'), text: `${e.effect || e.fx || 'Effect'} · ${e.start ?? 0}–${e.end ?? '?'} seconds` }));
     }
     if (stage === 'frames') {
-      if(renderer==='nafay'&&typeof preview?.mix_sample==='string'){
-        const name=isAbsolute(preview.mix_sample)?slash(relative(root,preview.mix_sample)):preview.mix_sample;
-        if(!name.startsWith(base+'/'))throw new ReviewError('Audio sample is outside this project.');
-        const path=mediaPath(root,name);files.push([name,hashFile(path)]);
-        audioReview={url:mediaUrl(name),start:preview.mix_start||0,label:'Nafay source voice and effects'};
-      }
       if(preview?.mix_version===2 && preview.review_plan_sha256!==hashFile(mediaPath(root,base+'/plan.json')))
         throw new ReviewError('Generate fresh frames and audio for the changed plan.');
       if (!preview?.id) throw new ReviewError('Generate actual preview frames before opening a frame approval.');

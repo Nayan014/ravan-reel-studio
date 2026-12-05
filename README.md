@@ -24,11 +24,10 @@ Editing a talking-head reel means scripting, cutting, picking effects, checking 
 ## ✨ Features
 
 - **Reel Plan and Video Plan**: 9:16 portrait reels or 16:9 YouTube videos, from an idea, your recordings or a saved project, through to final export.
-- **Two effect collections**: the Vibha pack (1-51, B1-B3) and Techno Ravan `ravan-*` effects (TR ids), from the shared effects package.
+- **Our own effects engine**: 43 named effects in 11 groups (camera moves, text, overlays, maps, charts, layouts and more), from the shared effects package.
 - **Interactive review**: comment on the script and scenes, then approve actual preview frames and audio before rendering.
 - **Local dashboard**: browse reels, YouTube videos and edits at `http://127.0.0.1:4173`; viewing needs only Node.
 - **Safe areas**: captions, headlines and cards stay clear of Instagram Reels, YouTube Shorts and TikTok overlays.
-- **Nafay standalone editor**: seven landscape motion-graphics styles for single videos.
 - **Local audio**: CC0 music and sound effects, plus optional local Kokoro narration.
 
 ## 🏗️ How it works
@@ -80,9 +79,7 @@ npm run dashboard
 
 ![Review page with feedback fields beneath individual preview frames](docs/images/review.jpg)
 
-![Dummy reference samples for the first effects in the catalogue](docs/effect-gallery/effects-1.jpg)
-
-[Browse the illustrated effects guide](docs/Video_Effects_Visual_Guide.pdf)
+The contact sheet of every effect is `.agents/skills/effects/assets/preview.jpg` once the AI skills are mounted. Each effect's preview is listed in `.agents/skills/effects/references/catalogue.json`.
 
 </details>
 
@@ -104,8 +101,7 @@ npm run dashboard
 | `/wf` | Workflow menu and routes |
 | `/wf-reel-plan` | Portrait reel from an idea, recordings or a saved project |
 | `/wf-video-plan` | Landscape YouTube video from an idea, footage or a saved project |
-| `/wf-video` | Guided single-video edit with Vibha effects or Nafay graphics |
-| `/wf-nafay` | Edit one landscape video with Nafay 3D's motion-graphics styles |
+| `/wf-video` | Guided single-video edit with named effects |
 | `/wf-repurpose` | Turn one long recording into several Shorts/Reels |
 | `/wf-gallery` | Show the effect reference pictures |
 | `/wf-effects` | Apply a named effect directly |
@@ -132,7 +128,6 @@ It finds the brain (`$AI_BRAIN_HOME`, `../ai-brain` or a clone in `.ai-brain/`),
 | `wf-reel-plan` | Portrait reel from idea or footage through final export |
 | `wf-video-plan` | Landscape YouTube video from idea or footage through final export |
 | `wf-video` | Shortcut for the guided video edit |
-| `wf-nafay` | Nafay 3D motion-graphics edit of one talking-head video |
 | `wf-repurpose` | Long recording into several portrait Shorts/Reels |
 | `wf-gallery` | Shortcut for the effect reference gallery |
 | `wf-effects` | Shortcut for applying a named effect |
@@ -145,9 +140,9 @@ It finds the brain (`$AI_BRAIN_HOME`, `../ai-brain` or a clone in `.ai-brain/`),
 | `sound-design` | CC0 music and sound effects and the scene mix |
 | `safe-area` | Platform safe areas on every portrait preview and render |
 
-**Global skills used from the AI Brain** include `effects` (the effects engine and both catalogues, with its `.venv` and model caches), `motion-broll`, `object-separation`, `india-map`, `captions`, `cover-image`, `safe-area-standard` and `creator-brand-voice`.
+**Global skills used from the AI Brain** include `effects` (the effects engine and its catalogue, with its `.venv` and model caches), `explainer-scenes`, `maps`, `brand-logos`, `transitions`, `overlays`, `pacing`, `motion-broll`, `object-separation`, `india-map`, `captions`, `cover-image`, `safe-area-standard` and `creator-brand-voice`.
 
-**Tool-owned skills** stay with their bundled tools and are not mounted: the Techno Reel kit's skills in [tools/techno-reel/.claude/skills](tools/techno-reel/.claude/skills) and the original Nafay editor skill at [tools/nafay-video-editor/SKILL.md](tools/nafay-video-editor/SKILL.md).
+**Tool-owned skills** stay with their bundled tools and are not mounted: the Techno Reel kit's skills in [tools/techno-reel/.claude/skills](tools/techno-reel/.claude/skills).
 
 ## 📁 Project structure
 
@@ -156,8 +151,8 @@ ravan-reel-studio/
 ├── dashboard/        # Local review dashboard and review pages
 ├── scripts/          # Launcher, dashboard server, workflow helpers, ai_brain.py
 ├── skills/           # This repo's own agent skills (committed)
-├── tools/            # Hyperframes runtime, Techno Reel kit, Nafay editor
-├── assets/           # Audio catalogue and Nafay styles
+├── tools/            # Hyperframes runtime, Techno Reel kit
+├── assets/           # Audio catalogue and studio lighting styles
 ├── docs/             # Setup, dashboard, workflow and format guides
 ├── examples/         # Synthetic demo and example plan
 ├── tests/            # Node and Python tests
@@ -188,10 +183,8 @@ macOS on Apple Silicon is validated; Linux and Windows are unverified end to end
 
 | Contribution | Credit |
 | :--- | :--- |
-| **Original effects engine & catalogue** | [Vibha Ramprakash — claude-video-effects](https://github.com/Vibha-Ramprakash/claude-video-effects) |
 | **Guided workflows & review studio** | [Techno Ravan (Nayan Vekariya)](https://github.com/Nayan014) |
 | **Dashboard & Remotion kit** | [Techno Reel by Nayan V.](https://github.com/Nayan014/techno-reel) |
-| **7 Motion graphics styles** | [Nafay 3D](https://nafay3d.com/) · [YouTube](https://www.youtube.com/@nafay3d) |
 | **HTML finishing and Studio editor** | [Hyperframes by HeyGen](https://github.com/heygen-com/hyperframes) |
 
 Distributed under the **[MIT License](LICENSE)**. Third-party components keep their own terms: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

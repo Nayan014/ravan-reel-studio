@@ -35,38 +35,29 @@ export function defaultSettings() {
 
 let warnedMissingEffects = false;
 
-// Both effect collections come from the effects package mounted from the AI Brain: the Vibha pack
-// (catalogue.json) and Techno Ravan effects (custom-catalogue.json, TR ids). Empty while unmounted.
+// The effects engine's catalogue, from the effects package mounted from the AI Brain. Effects are
+// named (punch-in, map-route) and grouped by category. Empty while unmounted.
 export function getEffectsCatalogue(root = studioRoot) {
   const dir = effectsDir(root);
   if (!dir) {
     if (!warnedMissingEffects) { console.warn(MISSING_EFFECTS); warnedMissingEffects = true; }
     return [];
   }
-  const collections = [
-    ['catalogue.json', 'Vibha Effects', 'Vibha'],
-    ['custom-catalogue.json', 'Techno Ravan Effects', 'Techno Ravan']
-  ];
-  const effects = [];
-  for (const [file, category, author] of collections) {
-    const path = join(dir, 'references', file);
-    if (!existsSync(path)) continue;
-    try {
-      for (const e of JSON.parse(readFileSync(path, 'utf8'))) {
-        effects.push({
-          id: String(e.id),
-          name: e.name,
-          desc: e.desc,
-          use: e.use,
-          category: e.category || category,
-          author: e.author || author,
-          subtitle: e.subtitle || e.use || '',
-          previewUrl: e.preview ? mediaUrl(effectPreviewMedia(e.preview)) : ''
-        });
-      }
-    } catch (error) { console.warn(`Skipping unreadable effects ${file}: ${error.message}`); }
+  const path = join(dir, 'references', 'catalogue.json');
+  if (!existsSync(path)) return [];
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')).filter(e => !e.hidden).map(e => ({
+      id: e.name,
+      name: e.name,
+      use: e.use,
+      category: e.category || e.group,
+      inputs: e.inputs || [],
+      previewUrl: e.preview ? mediaUrl(effectPreviewMedia(e.preview)) : ''
+    }));
+  } catch (error) {
+    console.warn(`Skipping the unreadable effects catalogue: ${error.message}`);
+    return [];
   }
-  return effects;
 }
 
 const workflowPython = () => {
@@ -189,7 +180,7 @@ export function createDashboard({ root = studioRoot, revealFolder = openFolder, 
                 if (existsSync(planPath)) {
                   const plan = JSON.parse(readFileSync(planPath, 'utf8'));
                   if (!plan.visual_selection) {
-                    plan.visual_selection = plan.shots?.map(s => `Scene ${s.id}: ${s.vibha?.effects?.[0]?.name || 'none'}`).join('; ') || 'Approved plan and visual choices';
+                    plan.visual_selection = plan.shots?.map(s => `Scene ${s.id}: ${(s.effects || s.vibha)?.effects?.[0]?.name || 'none'}`).join('; ') || 'Approved plan and visual choices';
                     writeFileAtomic(planPath, JSON.stringify(plan, null, 2) + '\n');
                   }
                   startPreview(kind, id);

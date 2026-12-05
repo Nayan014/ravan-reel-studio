@@ -7,24 +7,18 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.agents/skills/effects/scripts'))
-from studio_lighting import validate_lighting, expand_lighting, shot_lighting
+from studio_lighting import validate_lighting, lighting_effect, shot_lighting
 
 
 class LightingConfiguration(unittest.TestCase):
-    def test_disabled_plans_and_existing_effect_ids_are_preserved(self):
-        plan = {'effects': [{'fx': 'orbit', 'start': 1, 'end': 2}]}
-        self.assertEqual(expand_lighting(plan), plan)
+    def test_disabled_lighting_adds_nothing(self):
         self.assertIsNone(validate_lighting(None))
-        catalogue = json.loads((ROOT / '.agents/skills/effects/references/catalogue.json').read_text())
-        self.assertEqual([item['id'] for item in catalogue if isinstance(item['id'], int)], list(range(1, 52)))
+        self.assertIsNone(lighting_effect(None, 4))
 
-    def test_light_is_compiled_before_existing_effects_without_mutation(self):
-        plan = {'lighting': {'preset': 'natural-studio'}, 'effects': [{'fx': 'lean-in', 'start': 0, 'end': 2}]}
-        compiled = expand_lighting(plan)
-        self.assertEqual([e['fx'] for e in compiled['effects']], ['studio-light', 'lean-in'])
-        self.assertEqual(len(plan['effects']), 1)
-        self.assertEqual(expand_lighting(compiled), compiled)
-        self.assertEqual(expand_lighting({'lighting': plan['lighting'], 'effects': []})['effects'][0]['fx'], 'studio-light')
+    def test_lighting_becomes_the_engine_effect_spanning_the_clip(self):
+        self.assertEqual(lighting_effect({'preset': 'natural-studio'}, 4), {'effect': 'studio-light', 'start': 0, 'end': 4})
+        self.assertEqual(lighting_effect({'preset': 'adaptive-studio', 'look': 'softbox'}, 2.5),
+                         {'effect': 'studio-light', 'start': 0, 'end': 2.5, 'preset': 'adaptive-studio', 'look': 'softbox'})
 
     def test_rejects_bad_presets_and_screen_geometry(self):
         for value in [True, 'natural-studio', {}, {'preset': 'other'},
@@ -47,7 +41,7 @@ class LightingPixels(unittest.TestCase):
     def test_no_person_leaves_footage_unchanged(self):
         import numpy as np
         from studio_lighting import render_studio_light
-        from fx import grid, guided
+        from studiofx.frame import grid, guided
         c=self.context(180,320,False);before=c.img.copy()
         render_studio_light(c,SimpleNamespace(o={},state={}),grid,guided)
         np.testing.assert_array_equal(c.img,before)
@@ -55,7 +49,7 @@ class LightingPixels(unittest.TestCase):
     def test_portrait_landscape_and_screen_mask_are_deterministic(self):
         import numpy as np
         from studio_lighting import render_studio_light
-        from fx import grid, guided
+        from studiofx.frame import grid, guided
         for w,h in [(180,320),(320,180)]:
             with self.subTest(size=(w,h)):
                 c=self.context(w,h);before=c.img.copy()
@@ -89,7 +83,7 @@ class AdaptiveLighting(unittest.TestCase):
         return c, analysis, rgb, mask
 
     def render(self, c, options=None):
-        from fx import grid
+        from studiofx.frame import grid
         from studio_lighting import render_adaptive
         render_adaptive(c, SimpleNamespace(o=options or {}, state={}), grid)
 
@@ -109,8 +103,7 @@ class AdaptiveLighting(unittest.TestCase):
     def test_softbox_shapes_face_and_room_while_protecting_displays(self):
         import numpy as np
         options = {'look':'softbox','screen_regions':[[[.02,.02],[.19,.02],[.19,.23],[.02,.23]]]}
-        plan = expand_lighting({'lighting':{'preset':'adaptive-studio', **options},'effects':[]})
-        self.assertEqual(plan['effects'][0]['look'], 'softbox')
+        self.assertEqual(lighting_effect({'preset':'adaptive-studio', **options}, 1)['look'], 'softbox')
         c = self.fixture(85, 105, 185)[0]
         original = c.img.copy()
         self.render(c, options)

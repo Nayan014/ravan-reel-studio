@@ -41,10 +41,10 @@ def generate(target):
     (target/'export/caption.txt').write_text('Ravan Reel Studio synthetic demo.\n\nGenerated colour cards and quiet test tones. No personal footage, real voice, AI-generated person or recorded speech.\n')
     (target/'export.json').write_text(json.dumps({'synthetic':True,'file':'export/demo.mp4','cover':{'png':'export/cover.png'},
         'duration':6,'width':720,'height':1280,'fps':30,'caption_ready':True,
-        'generator':'examples/generate_demo.py','notice':'Pre-rendered demonstration only; not an approved workflow export or a Vibha effect showcase.'},indent=2)+'\n')
+        'generator':'examples/generate_demo.py','notice':'Pre-rendered demonstration only; not an approved workflow export or an effects showcase.'},indent=2)+'\n')
     (target/'README.md').write_text('''# Synthetic dashboard demo
 
-This six-second portrait video contains generated colour cards and quiet test tones. It contains **no personal recordings, faces or spoken voice**. The on-screen text is graphic labelling, not transcribed captions. It demonstrates dashboard playback, covers, posting copy and downloads; it is not a showcase of Vibha effects or an approved workflow render.
+This six-second portrait video contains generated colour cards and quiet test tones. It contains **no personal recordings, faces or spoken voice**. The on-screen text is graphic labelling, not transcribed captions. It demonstrates dashboard playback, covers, posting copy and downloads; it is not an effects showcase or an approved workflow render.
 
 From the repository root, run `npm start` for automatic setup and browser opening. For a demo-only install without production dependencies, run `npm run demo`, then `npm run dashboard`. The installer copies this package into `outputs/reels/synthetic-demo` and refuses to overwrite an existing project. Installed demo files remain ignored by Git, just like every other generated output.
 

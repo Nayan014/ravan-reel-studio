@@ -91,11 +91,12 @@ function effectCell(scene) {
   const effects = state.effectsCatalogue || [];
   const selectedId = scene.effects?.effects?.[0]?.id ? String(scene.effects.effects[0].id) : (scene.effects?.status === 'none' ? 'none' : '');
   const activeEffect = effects.find(e => e.id === selectedId);
+  const chosen = scene.effects?.effects?.[0];
 
   // Group effects by category
   const categories = {};
   for (const e of effects) {
-    const cat = e.category || 'Vibha Effects';
+    const cat = e.category || 'Effects';
     if (!categories[cat]) categories[cat] = [];
     categories[cat].push(e);
   }
@@ -103,8 +104,7 @@ function effectCell(scene) {
   const optgroups = Object.entries(categories).map(([catName, list]) => {
     const opts = list.map(e => {
       const isSelected = e.id === selectedId;
-      const subtitle = e.subtitle || e.use || '';
-      const label = `#${esc(e.id)} · ${esc(e.name)}${subtitle ? ' · ' + esc(subtitle) : ''}`;
+      const label = esc(e.name);
       return `<option value="${esc(e.id)}" ${isSelected ? 'selected' : ''}>${label}</option>`;
     }).join('');
     return `<optgroup label="${esc(catName)}">${opts}</optgroup>`;
@@ -112,17 +112,16 @@ function effectCell(scene) {
 
   let card = '';
   if (activeEffect) {
-    const categoryName = activeEffect.category || 'Vibha Effects';
-    const subtitle = activeEffect.subtitle || activeEffect.use || '';
+    const categoryName = activeEffect.category || 'Effects';
     card = `
       <div class="effect-preview-card">
         <img class="effect-preview-thumb" src="${esc(activeEffect.previewUrl)}" alt="${esc(activeEffect.name)} preview">
         <div class="effect-info">
           <span class="effect-category-pill">${esc(categoryName)}</span>
-          <strong>#${esc(activeEffect.id)} · ${esc(activeEffect.name)}</strong>
-          ${subtitle ? `<span class="effect-subtitle">${esc(subtitle)}</span>` : ''}
-          <p class="effect-desc">${esc(activeEffect.desc)}</p>
-          <span class="effect-use">Best for: ${esc(activeEffect.use || subtitle)}</span>
+          <strong>${esc(activeEffect.name)}</strong>
+          <p class="effect-desc">${esc(activeEffect.use)}</p>
+          ${activeEffect.inputs?.length ? `<span class="effect-use">Needs: ${esc(activeEffect.inputs.join(', '))}</span>` : ''}
+          ${chosen?.needs_review ? `<span class="effect-use">To fill from the script: ${esc((chosen.needs || ['options']).join(', '))}</span>` : ''}
         </div>
       </div>
     `;
@@ -346,7 +345,7 @@ function renderFinalPlanScenes(r) {
         let effectTitle = 'Standard framing';
         if (s.effects?.effects?.[0]?.id) {
           const ef = state.effectsCatalogue?.find(e => e.id === String(s.effects.effects[0].id));
-          effectTitle = `#${s.effects.effects[0].id} · ${ef?.name || 'Vibha effect'}`;
+          effectTitle = ef?.name || String(s.effects.effects[0].id);
         } else if (s.finish) {
           effectTitle = s.finish;
         }

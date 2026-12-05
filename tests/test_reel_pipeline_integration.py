@@ -25,7 +25,7 @@ class PipelineIntegration(unittest.TestCase):
     rotated=f/'raw/rotated.mp4';rw.run(['ffmpeg','-y','-v','error','-i',source,'-c','copy','-metadata:s:v:0','rotate=90',rotated]);rotated.replace(source)
    info=inspect_source(source);self.assertEqual(info['fps_fraction'],str(rate));self.assertFalse(info['variable_frame_rate'])
    out=profile(min(width,height),max(width,height),fps)
-   shot={'id':'01','source':'1.mp4','source_sha256':rw.digest(source),'clip':[0,duration],'say':'Hello','words':[{'text':'Hello','start':0,'end':duration*.8}],'caption_pages':['Hello'],'text_confirmed':True,'layout':'full','focus':[.5,.4],'vibha':{'status':'selected' if effect else 'none','effects':[{'id':13,'start':0,'end':duration,'options':{'text':'LABEL'}}] if effect else []},'remotion':{'status':'none'}}
+   shot={'id':'01','source':'1.mp4','source_sha256':rw.digest(source),'clip':[0,duration],'say':'Hello','words':[{'text':'Hello','start':0,'end':duration*.8}],'caption_pages':['Hello'],'text_confirmed':True,'layout':'full','focus':[.5,.4],'effects':{'status':'selected' if effect else 'none','effects':[{'id':'keyword-pop','start':0,'end':duration,'options':{'text':'LABEL'}}] if effect else []},'remotion':{'status':'none'}}
    plan={'pipeline_version':2,'renderer':'hyperframes','title':'Synthetic acceptance fixture','phase':'recorded','style':'flat','palette':'clay','output_profile':out,'audio':defaults(),'visual_selection':'Synthetic automated fixture only','shots':[shot]}
    if lighting:plan['lighting']={'preset':'natural-studio'}
    rw.write_json(f/'plan.json',plan)
@@ -47,18 +47,18 @@ class PipelineIntegration(unittest.TestCase):
     rw.approve('test',record['id'],'Synthetic automated acceptance only')
     exported=rp.render('test');encoded=rw.probe(Path(exported['file']));validate_export(encoded,out,12)
     if lighting:
-     configs=list((f/'working/vibha').glob('*/effects.json'));self.assertTrue(configs)
-     self.assertTrue(all(rw.read_json(path)['effects'][0]['fx']=='studio-light' for path in configs))
+     configs=list((f/'working/effects').glob('*/effects.json'));self.assertTrue(configs)
+     self.assertTrue(all(rw.read_json(path)['effects'][0]['effect']=='studio-light' for path in configs))
     self.assertEqual(encoded['frame_count'],12)
     html=(f/'hyperframes/index.html').read_text();self.assertEqual(html.count('id="approved-mix"'),1);self.assertEqual(html.count('<div id="captions"'),1)
     self.assertNotIn('data-has-audio="true"',(f/'hyperframes/compositions/shot-01.html').read_text())
     rw.run(['ffmpeg','-y','-v','error','-i',exported['file'],'-frames:v','1',f'/tmp/reel-verified-{width}-{fps.replace("/","-")}.png'])
     if effect:
-     clips=list((f/'working/vibha').glob('*/effected.mp4'));stamp={str(p):p.stat().st_mtime_ns for p in clips};self.assertTrue(clips)
+     clips=list((f/'working/effects').glob('*/effected.mp4'));stamp={str(p):p.stat().st_mtime_ns for p in clips};self.assertTrue(clips)
      # Music-only revision reuses all approved visual stills AND full effected videos.
      rp.choose_music('test',None);record=rw.read_json(f/'preview.json');rw.approve('test',record['id'],'Synthetic music revision');rp.render('test')
      self.assertEqual(stamp,{str(p):p.stat().st_mtime_ns for p in clips})
-     # Caption revision needs fresh frames but reuses caption-free full Vibha video.
+     # Caption revision needs fresh frames but reuses the caption-free full effects video.
      updated=rw.read_json(f/'plan.json');updated['shots'][0]['captions_visible']=False;rw.write_json(f/'plan.json',updated)
      rp.preview('test');record=rw.read_json(f/'preview.json');rw.approve('test',record['id'],'Synthetic caption revision');rp.render('test')
      self.assertEqual(stamp,{str(p):p.stat().st_mtime_ns for p in clips})
@@ -83,7 +83,7 @@ class PipelineIntegration(unittest.TestCase):
    for i,frequency in enumerate([440,770],1):
     file=f/f'raw/{i}.mp4'
     rw.run(['ffmpeg','-y','-v','error','-f','lavfi','-i','color=c=black:s=180x320:r=60:d=1','-f','lavfi','-i',f'aevalsrc=sin(2*PI*{frequency}*t)*between(t\\,0.2\\,0.5):s=48000:d=1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-shortest',file])
-    shots.append({'id':f'{i:02d}','source':file.name,'source_sha256':rw.digest(file),'clip':[0,1],'say':'Tone','words':[{'text':'Tone','start':.2,'end':.5}],'caption_pages':['Tone'],'text_confirmed':True,'layout':'full','focus':[.5,.4],'vibha':{'status':'none','effects':[]},'remotion':{'status':'none'}})
+    shots.append({'id':f'{i:02d}','source':file.name,'source_sha256':rw.digest(file),'clip':[0,1],'say':'Tone','words':[{'text':'Tone','start':.2,'end':.5}],'caption_pages':['Tone'],'text_confirmed':True,'layout':'full','focus':[.5,.4],'effects':{'status':'none','effects':[]},'remotion':{'status':'none'}})
    p={'pipeline_version':2,'renderer':'hyperframes','title':'Synthetic voice-sync test','style':'flat','palette':'clay','phase':'recorded','visual_selection':'Synthetic test','shots':shots,'output_profile':profile(180,320,'60'),'audio':{**defaults(),'music':None}}
    rw.write_json(f/'plan.json',p)
    with patch.object(rw,'project',return_value=f):

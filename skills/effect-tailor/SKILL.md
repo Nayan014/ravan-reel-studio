@@ -1,66 +1,46 @@
 ---
 name: effect-tailor
-description: Analyzes scene speech, visual context, and creator branding to author meaningful, tailored effect parameters (text, metrics, labels, kinetic words, and options) for every studio effect (Vibha and Techno Ravan ravan-*), eliminating generic template placeholders. Use when setting text, labels or parameters for studio effects so they match the actual speech and scene.
+description: Fills a studio effect's options (text, numbers, list items, labels, names) from what is actually said in the scene and the creator's settings, and asks for anything the speech does not give instead of inventing it. Use when setting text, labels or options for any effect from the effects catalogue so they match the real speech and scene.
 ---
 
-# Semantic Effect Tailoring
+# Effect tailoring
 
-Whenever a visual effect is recommended, chosen, or edited for a video shot, do NOT use empty options `{}` or default generic template strings (such as "Claude", "38", "Vibha", or random placeholder metrics).
+Every effect a creator chooses shows their words, not sample copy. The catalogue's `preview` values ("Sample title", "Hello", example figures) are placeholders for the preview images only. Never ship them.
 
-Analyze the scene dialogue, timing, topic, and creator branding to author meaningful, punchy parameters that reinforce what the creator is actually saying.
+## Where options come from
 
-## Core Rules
+Read the effect's row in `../effects/references/catalogue.json`. `options` lists each option's `type` (text, number, colour, choice, list, flag, object), default, limits (`max_length`, `min`, `max`, `max_items`, `item`) and whether it is `required`. `inputs` says in plain words what the effect needs.
 
-1. **Extract Real Speech & Metrics**:
-   - Extract actual numbers mentioned (years, counts, percentages, dollar amounts, benchmarks).
-   - Extract core technical nouns and actions (e.g. "Mobile Apps", "Architecture", "AI Systems", "Build").
-   - Never use placeholder sample data when the creator has real speech in that frame.
+Fill options in this order:
 
-2. **Respect Creator Branding**:
-   - Creator name: `Nayan` (or from `settings.json` / `plan.json`).
-   - Channel name: `Techno Ravan`.
-   - Social handle: `@TechnoRavan`.
-   - Visual tone: Developer Dark, pragmatic, high developer empathy, zero fluff.
+1. **The scene's own words.** Key nouns, the phrase that carries the point, numbers as said (with their unit), listed points in the order spoken.
+2. **The creator's settings** (`settings.json`, or the plan): creator name, channel, handle. Used for `lower-third` and sign-offs.
+3. **The creator.** Anything still missing is asked in one short question. Facts the speech does not contain (a company, a place, chart data, a quote's source) are never guessed.
 
-3. **Zero Em Dashes**:
-   - Never author em dashes in effect labels, pills, or overlays. Use middle dots `·`, hyphens `-`, slashes `/`, or vertical bars `|` as separators.
+## Rules
 
-## Option Schemas by Effect Type
+- **Real data only.** `stat-counter`, `chart-build`, `timeline`, `compare` and every map use figures and places the creator said or gave. No rounding up, no extra precision.
+- **Fit the limits.** Shorten text to `max_length` by cutting words, not mid-word. Lists keep at most `max_items`.
+- **Short on screen.** Two to five words for titles and labels; one word for `word-behind` (upper case reads best).
+- **No em dashes** in any on-screen text. Use `·`, `-`, `/` or `|`.
+- **Brands and posts.** `brand-mention` and `logo-wall` need the company actually named in the scene. `post-card` needs a real `source` or `example: true`. Never write a quote and attribute it to a real person.
+- **Maps of India** need `india_outline` from the `india-map` skill.
 
-The schemas below cover the common Vibha effects. For any other effect, including Techno Ravan `ravan-*` effects, read its `options` in `../effects/references/catalogue.json` or `../effects/references/custom-catalogue.json` and fill every text option the same way.
+## Examples
 
-### 1. Stats and Glass Widgets (`#23 glass-widgets`)
-- `title`: Domain or category (e.g. `Experience`, `Architecture`, `Systems`).
-- `text`: Primary numeric metric (e.g. `10+`, `50+`, `100%`).
-- `sub`: Pipe-separated sub-bullets (e.g. `Years|Mobile Apps`, `iOS|Android`).
-- `name`: Real creator name (`Nayan`).
-- `handle`: Real handle (`@TechnoRavan`).
-- `label`: Progress/architecture headline (e.g. `Mobile Architecture`, `System Design`).
-- `card_title`: Artifact card headline (e.g. `Production Apps`).
-- `card_stat`: Artifact stat badge (e.g. `10 YRS`).
-- `event`: Contextual event pill (e.g. `50+ Production Apps · iOS & Android`).
-- `day` / `date`: Key milestone label and number (e.g. `EXP`, `10`).
+| Speech | Effect | Options |
+|---|---|---|
+| "I shipped 50 apps in ten years" | `stat-counter` | `value: 50`, `suffix: "+"` only if said, `label: "apps shipped"` |
+| "Plan, build, then ship" | `checklist` | `items: ["Plan", "Build", "Ship"]` |
+| "Architecture matters most" | `word-behind` | `text: "ARCHITECTURE"` |
+| "From Paris to Berlin" | `map-route` | `stops: ["Paris", "Berlin"]` |
 
-### 2. Kinetic Headlines & Collages (`#24 red-collage`, `#25 split-headline`, `#6 backdrop-word`)
-- `red-collage`:
-  - `text`: Core theme noun (e.g. `MOBILE`, `SYSTEMS`, `CODE`).
-  - `lines`: Pipe-separated 3 punchy claims (e.g. `10 YEARS.|PRODUCTION APPS.|REAL ARCHITECTURE.`).
-- `split-headline`:
-  - `text`: Two-line headline matching dialogue (e.g. `10 Years Building|Mobile Apps`).
-  - `hl`: The specific keyword to highlight in accent colour (e.g. `Mobile`).
-- `backdrop-word`:
-  - `text`: Single bold technical noun placed behind the head (e.g. `MOBILE`, `SCALE`, `BUILD`).
+## Helper
 
-### 3. Spotlights and Focus Labels (`#46 tape-label` / `spotlight`)
-- `text`: Short high-impact hook or callout (e.g. `10 YEARS EXP`, `SYSTEM ARCHITECTURE`).
+`scripts/effect_tailor.py` drafts options from the scene's speech and the creator's settings and returns the required options it could not fill. Choosing an effect in the dashboard runs it through:
 
-### 4. Lists, Checklists, and Billboards (`#2 lineup`, `#11 todo`, `#36 checklist`, `#27 check-pills`)
-- Pipe-separated items matching the scene progression (e.g. `iOS|Android|Architecture`, `Design::done|Code::done|Ship::next`).
-
-## Automated Helper Integration
-
-`scripts/effect_tailor.py` derives these parameters from the scene's speech, the plan title and the creator's settings. Choosing an effect in the dashboard runs it through:
 ```bash
-python scripts/reel_workflow.py select-effect --kind reels --project SLUG --scene 01 --effect EFFECT_ID
+python scripts/reel_workflow.py select-effect --kind reels --project SLUG --scene 01 --effect EFFECT_NAME
 ```
-Use `--effect none` to clear a scene. Review the written options in `plan.json` and refine them against the actual speech before previews.
+
+Use `--effect none` to clear a scene. When required options are missing, the effect is saved with `needs_review` and the dashboard shows "To fill from the script: ..."; preview is blocked until they are set. Review every drafted option in `plan.json` against the actual speech before previewing.

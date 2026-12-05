@@ -258,9 +258,7 @@ function planPanel(p) {
       ${p.kind === 'ai-reels' ? '' : '<button class="button primary" data-review="plan">Review plan in full ↗</button>'}
     </div>
     <p class="muted">
-      ${p.renderer === 'nafay'
-        ? 'Nafay motion graphics review includes script breakdown, scene feedback, and approval gates.'
-        : 'Track your video through its two distinct verification gates: the initial creative direction confirmation and the final slice frame approval before rendering.'}
+      Track your video through its two distinct verification gates: the initial creative direction confirmation and the final slice frame approval before rendering.
     </p>
 
     <div class="confirmations-stack">
