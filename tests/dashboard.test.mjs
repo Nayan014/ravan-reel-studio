@@ -186,32 +186,34 @@ test('rejects traversal, private paths, and symlink files, directories and libra
 test('effects catalogue and previews come from the effects package mounted from the AI Brain', async t => {
   const { root } = fixture(t);
   assert.deepEqual(getEffectsCatalogue(root), []);
-  assert.throws(() => mediaPath(root, 'effects/assets/reference-previews/orbit.jpg'));
+  assert.throws(() => mediaPath(root, 'effects/assets/reference-previews/punch-in.jpg'));
   const brain = realpathSync(mkdtempSync(join(tmpdir(), 'studio-brain-')));
   t.after(() => rmSync(brain, { recursive: true, force: true }));
   const effects = join(brain, 'skills/global/effects');
   const put = (name, value) => { const path = join(effects, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, value); return path; };
   put('SKILL.md', 'effects');
-  put('references/catalogue.json', JSON.stringify([{ id: 1, name: 'orbit', use: 'Covers', preview: 'assets/reference-previews/orbit.jpg' }]));
-  put('references/custom-catalogue.json', JSON.stringify([{ id: 'TR1', name: 'ravan-code-rain', use: 'Coding tips', preview: 'assets/reference-previews/ravan-code-rain.jpg', config: { fx: 'ravan-code-rain' } }]));
-  put('assets/reference-previews/orbit.jpg', 'vibha preview');
-  put('assets/reference-previews/ravan-code-rain.jpg', 'ravan preview');
+  put('references/catalogue.json', JSON.stringify([
+    { id: 'punch-in', name: 'punch-in', group: 'camera', category: 'Camera moves', use: 'Zoom on a word.', preview: 'assets/reference-previews/punch-in.jpg', hidden: false },
+    { id: 'map-route', name: 'map-route', group: 'map', category: 'Maps', use: 'A route draws itself.', inputs: [], preview: 'assets/reference-previews/map-route.jpg', hidden: false },
+    { id: 'studio-light', name: 'studio-light', group: 'lighting', category: 'Lighting', use: 'Workflow only.', preview: 'assets/reference-previews/studio-light.jpg', hidden: true }]));
+  put('assets/reference-previews/punch-in.jpg', 'punch preview');
+  put('assets/reference-previews/map-route.jpg', 'map preview');
   const secret = put('secret.jpg', 'outside previews');
   symlinkSync(secret, join(effects, 'assets/reference-previews/leak.jpg'));
   mkdirSync(join(root, '.agents/skills'), { recursive: true });
   symlinkSync(effects, join(root, '.agents/skills/effects'));
 
   const catalogue = getEffectsCatalogue(root);
-  assert.deepEqual(catalogue.map(e => [e.id, e.category, e.author]), [['1', 'Vibha Effects', 'Vibha'], ['TR1', 'Techno Ravan Effects', 'Techno Ravan']]);
-  assert.equal(catalogue[1].previewUrl, '/media/effects/assets/reference-previews/ravan-code-rain.jpg');
-  assert.equal(mediaPath(root, 'effects/assets/reference-previews/ravan-code-rain.jpg'), join(effects, 'assets/reference-previews/ravan-code-rain.jpg'));
+  assert.deepEqual(catalogue.map(e => [e.id, e.category]), [['punch-in', 'Camera moves'], ['map-route', 'Maps']]);   // hidden ones are not offered
+  assert.equal(catalogue[1].previewUrl, '/media/effects/assets/reference-previews/map-route.jpg');
+  assert.equal(mediaPath(root, 'effects/assets/reference-previews/map-route.jpg'), join(effects, 'assets/reference-previews/map-route.jpg'));
   for (const path of ['effects/assets/reference-previews/leak.jpg', 'effects/assets/reference-previews/../../secret.jpg', 'effects/secret.jpg', 'effects/assets/reference-previews/missing.jpg']) {
     assert.throws(() => mediaPath(root, path), path);
   }
   const base = await serverFixture(t, root);
   const response = await fetch(base + catalogue[1].previewUrl);
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'ravan preview');
+  assert.equal(await response.text(), 'map preview');
 });
 
 test('serves API, byte ranges, Unicode downloads, HEAD, and sandboxed plans with relative assets', async t => {

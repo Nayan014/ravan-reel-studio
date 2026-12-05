@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Numbered recordings -> HTML review -> combined Vibha/Remotion previews -> approved export."""
+"""Numbered recordings -> HTML review -> combined effects/Remotion previews -> approved export."""
 import argparse
 import copy
 import hashlib
@@ -16,7 +16,8 @@ import sys
 import uuid
 
 from contextlib import nullcontext
-from video_workflow import digest, probe, run, runtime, effects_root, read_json, write_json, catalogue, project_lock, cli
+from video_workflow import digest, probe, run, runtime, effects_root, read_json, write_json, project_lock, cli, word_timings
+from effect_plans import MEDIA_OPTIONS, camera_effects, catalogue, check_options, migrate_plan, render_command, still_command, still_files
 from skills_mount import skill_dir
 from text_layers import validate_layers, render_layers
 from studio_lighting import lighting_effect, validate_lighting, shot_lighting
@@ -26,8 +27,6 @@ ENGINE = STUDIO / 'tools/techno-reel'
 VIDEO_TYPES = {'.mov', '.mp4', '.m4v', '.mkv', '.webm', '.avi'}
 SCENES = {'Hook', 'Statement', 'Stamp', 'ChatPrompt', 'BigNumber', 'List', 'Compare', 'Meter', 'Swarm', 'Screenshot', 'CTA'}
 PROJECT_KIND = 'reels'
-
-CAMERAS = {'lean-in', 'locked-on', 'slow-push', 'over-the-shoulder-zoom'}
 
 
 def load_settings():
@@ -49,8 +48,12 @@ def project(slug):
 
 
 def plan_at(slug):
+    """A project's plan; plans saved with the earlier effects are moved to the current ones in memory
+    and saved that way with the next change."""
     folder = project(slug)
-    return folder, read_json(folder / 'plan.json')
+    plan = read_json(folder / 'plan.json')
+    migrate_plan(plan)
+    return folder, plan
 
 
 def natural(path):
@@ -161,7 +164,7 @@ def _init_build(slug,title,files,ids,infos,expected,dest,work):
         shots.append({'id':ident,'source':f.name,'source_sha256':digest(f),'clip':[0,info['duration']],
                       'expected_say':expected[idx] if expected else '', 'say':'','words':[],
                       'text_confirmed':False,'caption_pages':[], 'layout':'full','focus':[0.5,0.4],
-                      'vibha':{'status':'pending','effects':[]},'remotion':{'status':'pending'}})
+                      'effects':{'status':'pending','effects':[]},'remotion':{'status':'pending'}})
     settings = load_settings()
     plan={'version':1,'project_type':'video' if PROJECT_KIND=='videos' else 'reel','slug':slug,'title':title,
           'channel': settings.get('channelName', ''),
@@ -188,8 +191,7 @@ def analyze(slug):
         src=folder/'raw'/shot['source']
         wav=out/f'{shot["id"]}.wav'
         run(['ffmpeg','-y','-v','error','-i',src,'-vn','-ac','1','-ar','16000',wav])
-        run([runtime(),effects_root()/'scripts/words.py',wav,'--language',plan.get('language','en')],out/f'{shot["id"]}.log')
-        words=read_json(wav.with_suffix('.words.json'))
+        words=word_timings(wav,src,plan.get('language','en'),out/f'{shot["id"]}.log')
         if not words: raise ValueError(f'No speech found in take {shot["id"]}; review its audio.')
         start=max(0,float(words[0]['s'])-0.12)
         end=min(probe(src)['duration'],float(words[-1]['e'])+0.18)
@@ -221,26 +223,26 @@ def asset(folder, value):
 
 
 def effects_for(folder, shot, project_plan=None):
+    """Engine rows for a shot: lighting first, then the chosen effects with times inside the trimmed shot."""
     selected=[]; entries=catalogue(); duration=shot['clip'][1]-shot['clip'][0]
-    for effect in shot['vibha'].get('effects',[]):
-        item=entries.get(str(effect.get('id')).lower())
-        if not item: raise ValueError('Unknown Vibha catalogue number.')
+    for effect in (shot.get('effects') or {}).get('effects',[]):
+        name=str(effect.get('id'))
+        if effect.get('needs_review'):
+            raise ValueError(f'Scene {shot["id"]}: {name} replaced an earlier effect; set its options from the scene and clear needs_review.')
         options=copy.deepcopy(effect.get('options',{}))
-        if any(k in options for k in ['fx','look','start','end','id']):
+        if any(k in options for k in ['effect','start','end','id']):
             raise ValueError('Effect identity and timing cannot be overridden in options.')
+        check_options(name,options,entries)
         start=float(effect['start']); end=float(effect['end'])
         if not all(math.isfinite(x) for x in [start,end]) or not 0<=start<end<=duration+1e-6:
-            raise ValueError('Vibha timings must be inside the trimmed shot, relative to its start.')
-        row={'fx':item['config']['fx'],'start':start,'end':end,**options}
-        if 'look' in item['config']: row['look']=item['config']['look']
-        if 'images' in options:
-            directory=(folder/options['images']).resolve()
-            if not directory.is_relative_to((folder/'assets').resolve()) or not directory.is_dir():
-                raise ValueError('Effect image folders must be inside project assets.')
-            row['images']=str(directory)
-        selected.append(row)
-    # Keep camera operations before graphic overlays.
-    selected = sorted(selected,key=lambda r: r['fx'] not in CAMERAS)
+            raise ValueError('Effect timings must be inside the trimmed shot, relative to its start.')
+        for key in MEDIA_OPTIONS:
+            if options.get(key):
+                path=(folder/options[key]).resolve()
+                if not path.is_relative_to((folder/'assets').resolve()) or not path.is_file():
+                    raise ValueError(f'{name}: the {key} file must be inside this project\'s assets folder.')
+                options[key]=str(path)
+        selected.append({'effect':name,'start':start,'end':min(end,duration),**options})
     if project_plan is None:
         project_plan = read_json(folder/'plan.json') if (folder/'plan.json').is_file() else {}
     config = shot_lighting(project_plan, shot)
@@ -290,20 +292,20 @@ def validate(folder,plan):
             raise ValueError('Choose crop or fit framing for each scene.')
         focus=shot.get('focus',[0.5,0.4])
         if len(focus)!=2 or not all(isinstance(x,(float,int)) and math.isfinite(x) and 0<=x<=1 for x in focus): raise ValueError('Focus must be two numbers from zero to one.')
-        for key in ['vibha','remotion']:
+        for key in ['effects','remotion']:
             if shot[key]['status'] not in ['selected','none']: raise ValueError(f'{key} choices are pending in shot {ident}.')
         fx=effects_for(folder,shot,plan)
-        graphics_fx=[effect for effect in fx if effect['fx']!='studio-light']
-        if shot['vibha']['status']=='none' and graphics_fx: raise ValueError('None cannot include Vibha effects.')
-        if shot['vibha']['status']=='selected' and not graphics_fx: raise ValueError('Selected Vibha effects are empty.')
+        graphics_fx=[effect for effect in fx if effect['effect']!='studio-light']
+        if shot['effects']['status']=='none' and graphics_fx: raise ValueError('None cannot include effects.')
+        if shot['effects']['status']=='selected' and not graphics_fx: raise ValueError('Selected effects are empty.')
         graphic=shot['remotion']; scene=graphic.get('scene')
         if not isinstance(shot.get('join_note',''),str): raise ValueError('Join notes must be text.')
         if graphic['status']=='selected' and scene not in SCENES: raise ValueError('Choose a bundled Remotion scene.')
         if graphic['status']=='none' and scene: raise ValueError('None cannot include a Remotion scene.')
         if shot['layout'] not in ['full','punch','split','graphic']: raise ValueError('Unsupported shot layout.')
         if shot['layout'] in ['graphic','split'] and graphic['status']!='selected': raise ValueError('Graphic and split layouts need a selected scene.')
-        if shot['layout']=='graphic' and graphics_fx: raise ValueError('Vibha effects would be hidden by a full-screen graphic.')
-        if shot['layout']=='punch' and any(x['fx'] in CAMERAS for x in fx): raise ValueError('Choose either a crop punch or a Vibha camera effect, avoiding double zoom.')
+        if shot['layout']=='graphic' and graphics_fx: raise ValueError('Effects would be hidden by a full-screen graphic.')
+        if shot['layout']=='punch' and any(x['effect'] in camera_effects() for x in fx): raise ValueError('Choose either a crop punch or a camera effect, avoiding double zoom.')
         for key in ['src','icon']:
             value=graphic.get('props',{}).get(key)
             if value: asset(folder,value)
@@ -355,7 +357,7 @@ def assemble(folder,plan,final=False):
         if final and fx:
             fxplan=folder/'working'/f'{shot["id"]}-effects.json'; write_json(fxplan,{'effects':fx})
             out=public/f'reels/studio/media/{shot["id"]}-effected.mp4'
-            run([runtime(),effects_root()/'scripts/fx.py','--plan',fxplan,source,out,'--width','1080'],folder/'working'/f'{shot["id"]}-effects.log')
+            run(render_command(runtime(),fxplan,source,out,1080),folder/'working'/f'{shot["id"]}-effects.log')
             actual=out.relative_to(public).as_posix()
         frames=max(1,round((shot['clip'][1]-shot['clip'][0])*30))
         row={'id':shot['id'],'say':shot['say'],'words':shot['words'],'from':cursor,'frames':frames,
@@ -409,15 +411,13 @@ def preview(slug):
         still_base=public/f'reels/studio/previews/{dest.name}-{shot["id"]}.png'
         if fx:
             still_base.parent.mkdir(parents=True,exist_ok=True)
-            run([runtime(),effects_root()/'scripts/fx.py','--plan',effects_plan,media[shot['id']],still_base,
-                 '--still',','.join(str(f/30) for f in local_frames),'--warmup','--width','1080'],
+            run(still_command(runtime(),effects_plan,media[shot['id']],still_base,[f/30 for f in local_frames],1080),
                 folder/'working'/f'{shot["id"]}-still.log')
+        stills=still_files(still_base,[f/30 for f in local_frames])
         for i,local_frame in enumerate(local_frames):
-            t=local_frame/30
             output=dest/f'{shot["id"]}-{i}.png'; image=None
             if fx:
-                still=still_base if len(local_frames)==1 else still_base.with_name(f'{still_base.stem}_{t:.2f}.png')
-                image=still.relative_to(public).as_posix()
+                image=stills[i].relative_to(public).as_posix()
             jobs.append({'shot':shot['id'],'frame':placed['from']+local_frame,'output':str(output),'image':image})
             images.setdefault(shot['id'],[]).append(output)
     call_bridge(folder,{'mode':'preview','publicDir':str(public),'reel':reel,'jobs':jobs})
@@ -543,17 +543,20 @@ def make_html(folder,plan,output=None,images=None):
         cc=''.join(f'<span class="cc">{esc(page)}</span>' for page in shot.get('caption_pages',[]) if page not in shot.get('caption_omit_pages',[])) or 'Pending speech verification'
         if shot.get('caption_omit_pages'): cc='<p>No captions during the channel title.</p>'+cc
         if not shot.get('captions_visible', True): cc='None: the main headline carries this opening beat.'
-        decision=shot['vibha']; fx='Pending your choice' if decision['status']=='pending' else 'None'
+        decision=shot.get('effects') or {'status':'pending'}; fx='Pending your choice' if decision['status']=='pending' else 'None'
         if decision['status']=='pending':
             if decision.get('none_suggestion'): fx+=f'<p>{esc(decision["none_suggestion"])}</p>'
             for suggestion in decision.get('suggestions',[]):
-                item=catalogue()[str(suggestion['id']).lower()]
+                item=catalogue().get(str(suggestion['id']))
+                if not item: continue
                 sample=effects_root()/item['preview']
-                fx+=f'<p><b>{esc(suggestion.get("title","Alternative"))} · #{esc(str(item["id"]))} · {esc(item["name"])}</b></p><p>{esc(suggestion["reason"])}</p>'
-                fx+=f'<a href="{link(sample)}"><img alt="Dummy reference sample for effect {esc(str(item["id"]))}; not your video" src="{link(sample)}"></a><small>Dummy reference · not applied</small>'
+                fx+=f'<p><b>{esc(suggestion.get("title","Alternative"))} · {esc(item["name"])}</b></p><p>{esc(suggestion["reason"])}</p>'
+                fx+=f'<a href="{link(sample)}"><img alt="Sample of the {esc(item["name"])} effect; not your video" src="{link(sample)}"></a><small>Sample · not applied</small>'
         if decision.get('effects'):
-            fx='<br>'.join(f'<b>#{esc(str(e["id"]))} · {esc(catalogue()[str(e["id"]).lower()]["name"])}</b><p>{e["start"]:.2f}–{e["end"]:.2f}s within this shot</p>'
+            fx='<br>'.join(f'<b>{esc(str(e["id"]))}</b><p>{e["start"]:.2f}–{e["end"]:.2f}s within this shot</p>'
                           + ''.join(f'<p>{esc(line)}</p>' for line in option_text(e.get('options',{}))) for e in decision['effects'])
+        if decision.get('migration'):
+            fx+='<p><b>Moved to the current effects:</b> '+esc('; '.join(decision['migration']))+'</p>'
         if 'lighting' in shot:
             lighting = shot_lighting(plan, shot)
             name = (lighting.get('look') or lighting['preset']) if lighting else 'off'
@@ -606,11 +609,9 @@ def make_html(folder,plan,output=None,images=None):
     result=result.replace('{{SUMMARY}}',summary)
     gallery=''
     if plan.get('show_effect_gallery'):
-        gallery='<details style="margin-top:24px"><summary><b>Browse all Vibha dummy reference pictures</b></summary><p class="note">These are reference samples, not effects applied to your recordings. The opening looks A, B and C are alternatives; choose one.</p>'
-        for i in range(1,7):
-            sheet=STUDIO/f'docs/effect-gallery/effects-{i}.jpg'
-            gallery+=f'<img style="width:100%;max-width:1050px;height:auto;display:block;margin:14px 0" alt="Vibha reference gallery sheet {i} of 6" src="{link(sheet)}">'
-        gallery+='</details>'
+        sheet=effects_root()/'assets/preview.jpg'
+        gallery=('<details style="margin-top:24px"><summary><b>Browse every effect</b></summary><p class="note">Samples from the effects catalogue, not effects applied to your recordings.</p>'
+                 f'<img style="width:100%;max-width:1050px;height:auto;display:block;margin:14px 0" alt="Every effect in the catalogue" src="{link(sheet)}"></details>')
     result=result.replace('{{GALLERY}}',gallery)
     port=os.environ.get('DASHBOARD_PORT','4173')
     if not port.isdigit(): port='4173'

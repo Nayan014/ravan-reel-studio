@@ -198,7 +198,7 @@ function context(root, kind, id, stage, document) {
       }
       return { audition,voice:s.narration?.kind||s.voice_mode||'source',id: String(s.id), text: String(s.say || s.expected_say || ''),timeline:preview?.mix_version===2&&stage==='frames'?preview.scene_audio_times?.[s.id]||[start,cursor]:[start,cursor],
       source:s.source||'Awaiting numbered recording',shootingNote:s.shooting_note||'',referenceNote:String(s.reference_note||''),clip:s.clip||null,
-      captions:renderer==='nafay'&&!plan.nafay?.captions?[]:s.caption_pages||[],effects:s.vibha||{},finish:s.hyperframes_note||(renderer==='nafay'?'Nafay 3D graphics and audio':'Hyperframes assembly, captions and audio'),
+      captions:renderer==='nafay'&&!plan.nafay?.captions?[]:s.caption_pages||[],effects:s.effects||s.vibha||{},finish:s.hyperframes_note||(renderer==='nafay'?'Nafay 3D graphics and audio':'Hyperframes assembly, captions and audio'),
       sourceFrame:s.source_frame?mediaUrl(`${base}/${s.source_frame}`):null,focus:s.focus||[.5,.4],framing };});
     if(stage==='frames')for(const file of preview?.audio_files||[]){
       const name=isAbsolute(file)?slash(relative(root,file)):file;

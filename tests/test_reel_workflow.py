@@ -26,7 +26,7 @@ class CombinedReelTests(unittest.TestCase):
                          {'text':'AI.','start':0.9,'end':1.2}],
                      'caption_pages':['Build with','AI.'],'text_confirmed':True,
                      'layout':'full','focus':[0.5,0.4],
-                     'vibha':{'status':'none','effects':[]},'remotion':{'status':'none'}}]}
+                     'effects':{'status':'none','effects':[]},'remotion':{'status':'none'}}]}
         self.probe=patch.object(rw,'probe',return_value={'duration':2,'has_audio':True})
         self.probe.start(); self.addCleanup(self.probe.stop)
         rw.write_json(self.folder/'plan.json',self.plan)
@@ -35,22 +35,22 @@ class CombinedReelTests(unittest.TestCase):
     def test_valid_clean_scene(self): self.validate()
     def test_project_lighting_applies_before_graphics_and_can_be_disabled(self):
         self.plan['lighting']={'preset':'natural-studio'}
-        self.validate()  # A clean Vibha scene may still have lighting.
+        self.validate()  # A scene without effects may still have lighting.
         shot=self.plan['shots'][0]
-        self.assertEqual(rw.effects_for(self.folder,shot,self.plan)[0]['fx'],'studio-light')
-        shot['vibha']={'status':'selected','effects':[{'id':5,'start':0,'end':2,'options':{}}]}
-        self.assertEqual([e['fx'] for e in rw.effects_for(self.folder,shot,self.plan)],['studio-light','lean-in'])
+        self.assertEqual(rw.effects_for(self.folder,shot,self.plan)[0]['effect'],'studio-light')
+        shot['effects']={'status':'selected','effects':[{'id':'punch-in','start':0,'end':2,'options':{}}]}
+        self.assertEqual([e['effect'] for e in rw.effects_for(self.folder,shot,self.plan)],['studio-light','punch-in'])
         shot['lighting']={'preset':'adaptive-studio'}
         self.assertEqual(rw.effects_for(self.folder,shot,self.plan)[0]['preset'],'adaptive-studio')
         self.assertIn('Shot lighting override · adaptive-studio',rw.make_html(self.folder,self.plan).read_text())
         shot['lighting']=None
-        self.assertEqual([e['fx'] for e in rw.effects_for(self.folder,shot,self.plan)],['lean-in'])
+        self.assertEqual([e['effect'] for e in rw.effects_for(self.folder,shot,self.plan)],['punch-in'])
         self.validate()
     def test_invalid_lighting_is_rejected_before_render(self):
         self.plan['lighting']={'preset':'unknown'}
         with self.assertRaisesRegex(ValueError,'natural-studio'):self.validate()
     def test_pending_visuals_block_preview(self):
-        self.plan['shots'][0]['vibha']['status']='pending'
+        self.plan['shots'][0]['effects']['status']='pending'
         with self.assertRaisesRegex(ValueError,'pending'): self.validate()
     def test_unverified_speech_blocks_preview(self):
         self.plan['shots'][0]['text_confirmed']=False
@@ -62,16 +62,44 @@ class CombinedReelTests(unittest.TestCase):
         (self.folder/'raw/1.mp4').write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'source changed'): self.validate()
     def test_effect_timing_relative_to_trim(self):
-        self.plan['shots'][0]['vibha']={'status':'selected','effects':[{'id':13,'start':1,'end':3}]}
+        self.plan['shots'][0]['effects']={'status':'selected','effects':[{'id':'spotlight','start':1,'end':3}]}
         with self.assertRaisesRegex(ValueError,'inside'): self.validate()
+    def test_effect_options_are_checked_and_migrated_effects_need_review(self):
+        shot=self.plan['shots'][0]
+        shot['effects']={'status':'selected','effects':[{'id':'word-behind','start':0,'end':1,'options':{}}]}
+        with self.assertRaisesRegex(ValueError,'set text'): self.validate()
+        shot['effects']['effects'][0].update(options={'text':'AI'},needs_review=True)
+        with self.assertRaisesRegex(ValueError,'needs_review'): self.validate()
+        del shot['effects']['effects'][0]['needs_review']
+        self.validate()
+    def test_plans_with_the_earlier_effects_move_to_the_current_ones(self):
+        shot=copy.deepcopy(self.plan['shots'][0]); del shot['effects']
+        shot['vibha']={'status':'selected','effects':[
+            {'id':6,'start':0,'end':1,'options':{'text':'BUILD','color':'#ff0000','font':'serif'}},
+            {'id':4,'start':1,'end':2}]}
+        plan={**self.plan,'shots':[shot]}
+        rw.write_json(self.folder/'plan.json',plan)
+        with patch.object(rw,'project',return_value=self.folder):
+            _,loaded=rw.plan_at('test')
+        moved=loaded['shots'][0]
+        self.assertNotIn('vibha',moved)
+        self.assertEqual(moved['effects']['status'],'selected')
+        self.assertEqual(moved['effects']['effects'],[{'id':'word-behind','name':'word-behind','start':0,'end':1,
+            'options':{'text':'BUILD','colour':'#ff0000'},'migrated_from':6}])   # font choice differs: dropped
+        self.assertEqual(moved['effects']['migration'],['#6 became word-behind','#4 has no counterpart in the current effects'])
+        shot['vibha']={'status':'selected','effects':[{'id':4,'start':0,'end':1}]}
+        rw.write_json(self.folder/'plan.json',plan)
+        with patch.object(rw,'project',return_value=self.folder):
+            _,loaded=rw.plan_at('test')
+        self.assertEqual(loaded['shots'][0]['effects']['status'],'pending')   # nothing carried over: choose again
     def test_full_graphic_cannot_hide_selected_effect(self):
         shot=self.plan['shots'][0]; shot['layout']='graphic'
-        shot['vibha']={'status':'selected','effects':[{'id':13,'start':0,'end':1}]}
+        shot['effects']={'status':'selected','effects':[{'id':'spotlight','start':0,'end':1}]}
         shot['remotion']={'status':'selected','scene':'Statement','props':{'text':'BUILD'}}
         with self.assertRaisesRegex(ValueError,'hidden'): self.validate()
     def test_camera_effect_does_not_double_punch(self):
         shot=self.plan['shots'][0]; shot['layout']='punch'
-        shot['vibha']={'status':'selected','effects':[{'id':5,'start':0,'end':1}]}
+        shot['effects']={'status':'selected','effects':[{'id':'punch-in','start':0,'end':1}]}
         with self.assertRaisesRegex(ValueError,'double zoom'): self.validate()
     def test_screenshot_needs_actual_asset(self):
         shot=self.plan['shots'][0]; shot['layout']='graphic'
@@ -138,11 +166,11 @@ class CombinedReelTests(unittest.TestCase):
         self.assertNotIn('&quot;text&quot;:',content)
     def test_suggested_reference_does_not_select_the_effect(self):
         shot=self.plan['shots'][0]
-        shot['vibha']={'status':'pending','effects':[],
-                       'suggestions':[{'id':42,'title':'Gentle option','reason':'A subtle opening.'}]}
+        shot['effects']={'status':'pending','effects':[],
+                       'suggestions':[{'id':'slow-push','title':'Gentle option','reason':'A subtle opening.'}]}
         content=rw.make_html(self.folder,self.plan).read_text()
-        self.assertIn('#42',content)
-        self.assertIn('Dummy reference · not applied',content)
+        self.assertIn('Gentle option · slow-push',content)
+        self.assertIn('Sample · not applied',content)
         with self.assertRaisesRegex(ValueError,'pending'): self.validate()
     def test_hyperframes_project_cannot_silently_use_remotion_preview(self):
         self.plan['renderer']='hyperframes';rw.write_json(self.folder/'plan.json',self.plan)
@@ -198,21 +226,24 @@ class SelectEffectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder=Path(tmp)
             plan={'title':'Ship 3 apps','channel':'Demo Channel','shots':[
-                {'id':'01','clip':[1,4.5],'say':'I shipped 3 apps this year','vibha':{'status':'pending','effects':[]}},
-                {'id':'02','say':'','vibha':{'status':'none','effects':[]}}]}
+                {'id':'01','clip':[1,4.5],'say':'I shipped 3 apps this year','effects':{'status':'pending','effects':[]}},
+                {'id':'02','say':'','effects':{'status':'none','effects':[]}}]}
             rw.write_json(folder/'plan.json',plan)
             fake=type('rw',(),{'plan_at':staticmethod(lambda slug:(folder,rw.read_json(folder/'plan.json'))),
                                'make_html':staticmethod(lambda f,p:None),'load_settings':staticmethod(lambda:{})})
-            effect=next(iter(rw.catalogue().values()))
-            result=reel_commands.select_effect(fake,'demo','01',str(effect['id']))
+            result=reel_commands.select_effect(fake,'demo','01','stat-counter')
             saved=rw.read_json(folder/'plan.json')
-            chosen=saved['shots'][0]['vibha']
+            chosen=saved['shots'][0]['effects']
             self.assertEqual(chosen['status'],'selected')
-            self.assertEqual(chosen['effects'][0]['name'],effect['name'])
+            self.assertEqual(chosen['effects'][0]['name'],'stat-counter')
             self.assertEqual(chosen['effects'][0]['end'],3.5)
-            self.assertIsInstance(chosen['effects'][0]['options'],dict)
-            self.assertIn(effect['name'],saved['visual_selection'])
-            self.assertEqual(result['vibha'],chosen)
+            self.assertEqual(chosen['effects'][0]['options']['value'],3)     # taken from what is said
+            self.assertNotIn('needs_review',chosen['effects'][0])
+            self.assertIn('stat-counter',saved['visual_selection'])
+            self.assertEqual(result['effects'],chosen)
+            reel_commands.select_effect(fake,'demo','01','brand-mention')   # no company is named
+            row=rw.read_json(folder/'plan.json')['shots'][0]['effects']['effects'][0]
+            self.assertEqual((row['needs_review'],row['needs']),(True,['brand']))
             with self.assertRaisesRegex(ValueError,'Unknown effect'):
                 reel_commands.select_effect(fake,'demo','01','3; rm -rf /')
             with self.assertRaisesRegex(ValueError,'Scene not found'):

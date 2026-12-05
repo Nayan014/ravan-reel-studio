@@ -6,7 +6,8 @@ import tempfile
 import re
 import shutil
 from pathlib import Path
-from video_workflow import probe, digest, read_json, write_json, run, runtime, catalogue
+from video_workflow import probe, digest, read_json, write_json, run, runtime
+from effect_plans import catalogue
 from media_profile import detect, inspect_source
 from audio_library import defaults
 
@@ -45,7 +46,7 @@ def draft(rw,slug,file,fresh=False):
         plan['shots'].append({'id':f'{i+1:02d}','expected_say':item['expected_say'],'say':'','words':[],
             'shooting_note':item.get('shooting_note',''),'estimated_duration':max(1,len(item['expected_say'].split())/2.5),
             'text_confirmed':False,'caption_pages':[],'layout':'full','focus':[.5,.4],
-            'vibha':{'status':'pending','effects':[]},'remotion':{'status':'none'}})
+            'effects':{'status':'pending','effects':[]},'remotion':{'status':'none'}})
     dest,work=rw.start_project(slug,fresh)
     try:
         for name in ['raw','assets','working']: (work/name).mkdir()
@@ -152,7 +153,7 @@ def scenes(rw,slug,file):
     proposed=[]
     for item in items:
         row={'id':item['id'],'expected_say':'','layout':'full','focus':[.5,.5],
-             'vibha':{'status':'pending','effects':[]},'remotion':{'status':'none'}}
+             'effects':{'status':'pending','effects':[]},'remotion':{'status':'none'}}
         previous=old.get(item['id'])
         if previous: row['expected_say']=previous.get('expected_say','')
         row['shooting_note']=item.get('shooting_note','')
@@ -182,22 +183,23 @@ def select_effect(rw,slug,scene,effect_id):
     shot=next((s for s in plan['shots'] if str(s['id'])==str(scene)),None)
     if shot is None: raise ValueError('Scene not found.')
     if effect_id and effect_id!='none':
-        item=catalogue().get(str(effect_id).lower())
-        if not item: raise ValueError('Unknown effect.')
+        item=catalogue().get(str(effect_id))
+        if not item: raise ValueError(f'Unknown effect {effect_id!r}. Choose one from the effects catalogue.')
         from effect_tailor import tailor_effect_options
         duration=shot['clip'][1]-shot['clip'][0] if shot.get('clip') else shot.get('estimated_duration') or 3
         settings=rw.load_settings()
         brand={'creator':plan.get('creator') or settings.get('creatorName',''),'handle':plan.get('handle') or settings.get('youtubeHandle',''),
                'channel':plan.get('channel') or settings.get('channelName','')}
-        options=tailor_effect_options(str(item['id']),speech=shot.get('say') or shot.get('expected_say',''),topic=plan.get('title',''),**brand)
-        shot['vibha']={'status':'selected','category':item['category'],'author':item['author'],
-                       'effects':[{'id':str(item['id']),'name':item['name'],'category':item['category'],'start':0,'end':round(duration,2),'options':options}]}
+        options,missing=tailor_effect_options(item,speech=shot.get('say') or shot.get('expected_say',''),topic=plan.get('title',''),**brand)
+        row={'id':item['name'],'name':item['name'],'category':item['category'],'start':0,'end':round(duration,2),'options':options}
+        if missing: row.update(needs_review=True,needs=missing)
+        shot['effects']={'status':'selected','effects':[row]}
     else:
-        shot['vibha']={'status':'none','effects':[]}
-    if not any((s.get('vibha') or {}).get('status')=='pending' for s in plan['shots']):
-        plan['visual_selection']='; '.join(f"Scene {s['id']}: {((s.get('vibha') or {}).get('effects') or [{}])[0].get('name','none')}" for s in plan['shots'])
+        shot['effects']={'status':'none','effects':[]}
+    if not any((s.get('effects') or {}).get('status')=='pending' for s in plan['shots']):
+        plan['visual_selection']='; '.join(f"Scene {s['id']}: {((s.get('effects') or {}).get('effects') or [{}])[0].get('name','none')}" for s in plan['shots'])
     write_json(folder/'plan.json',plan);rw.make_html(folder,plan)
-    return {'project':slug,'scene':str(scene),'vibha':shot['vibha']}
+    return {'project':slug,'scene':str(scene),'effects':shot['effects']}
 
 
 def analyze(rw,slug):

@@ -20,7 +20,8 @@ from skills_mount import skill_dir
 STUDIO = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(skill_dir('effects', STUDIO)/'scripts'))
 from text_layers import validate_layers
-from studio_lighting import validate_lighting, expand_lighting
+from studio_lighting import validate_lighting
+from effect_plans import MEDIA_OPTIONS, catalogue, check_options, engine_digest, render_command, still_command, still_files
 VIDEO_TYPES = {'.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi'}
 IMAGE_TYPES = {'.jpg', '.jpeg', '.png', '.webp'}
 
@@ -104,8 +105,22 @@ def relative(path):
 
 
 def effects_root():
-    """The effects package mounted from the AI Brain; the single source for both effect collections."""
+    """The effects engine mounted from the AI Brain."""
     return skill_dir('effects', STUDIO)
+
+
+def word_timings(audio, source, language='en', log=None):
+    """Words [{w, s, e}] for a 16 kHz mono WAV, from the studio's cached local transcription.
+    Also written next to the WAV as <name>.words.json."""
+    audio, source = Path(audio), Path(source)
+    manifest = audio.with_suffix('.speech-jobs.json')
+    cache = audio.with_suffix('.speech.json')
+    write_json(manifest, {'language': language, 'jobs': [{'source': source.name, 'source_sha256': digest(source),
+                                                           'wav': str(audio), 'cache': str(cache), 'allow_empty': True}]})
+    run([runtime(), Path(__file__).with_name('speech_batch.py'), manifest], log)
+    words = [{'w': w['w'], 's': w['s'], 'e': w['e']} for w in read_json(cache)['words']]
+    write_json(audio.with_suffix('.words.json'), words)
+    return words
 
 
 def runtime():
@@ -300,9 +315,8 @@ def analyze(session_id, transcribe=False):
         info['audio'] = relative(audio)
         if transcribe:
             try:
-                run([runtime(), effects_root() / 'scripts/words.py', audio], output / 'transcription.log')
+                words = word_timings(audio, source, log=output / 'transcription.log')
                 transcript = audio.with_suffix('.words.json')
-                words = read_json(transcript)
                 info['transcript'] = relative(transcript)
                 info['spoken_text'] = ' '.join(w['w'] for w in words)
             except (ValueError, OSError, json.JSONDecodeError) as exc:
@@ -313,17 +327,6 @@ def analyze(session_id, transcribe=False):
     save_session(folder, session)
     return {'session': session_id, 'stage': session['stage'], **info,
             'next': 'Inspect these frames and the speech content before proposing effects.'}
-
-
-def catalogue():
-    """Vibha pack (1-51, B1-B3) plus Techno Ravan effects (TR ids) registered in custom-catalogue.json."""
-    items = {str(x['id']).lower(): {**x, 'category': x.get('category', 'Vibha Effects'), 'author': x.get('author', 'Vibha')}
-             for x in read_json(effects_root() / 'references/catalogue.json')}
-    custom = effects_root() / 'references/custom-catalogue.json'
-    if custom.is_file():
-        for x in read_json(custom):
-            items[str(x['id']).lower()] = {**x, 'category': x.get('category', 'Techno Ravan Effects'), 'author': x.get('author', 'Techno Ravan')}
-    return items
 
 
 def recommend(session_id, file):
@@ -344,11 +347,11 @@ def recommend(session_id, file):
             raise ValueError('Each recommendation needs a unique catalogue ID and a reason.')
         seen.add(key)
         entry = entries[key]
-        item['id'], item['name'] = entry['id'], entry['name']
+        item['id'], item['name'] = entry['name'], entry['name']
         # Lexical path: the mounted package is a symlink into the brain, outside the studio once resolved.
         item['sample'] = (effects_root() / entry['preview']).relative_to(STUDIO).as_posix()
         images.append(STUDIO / item['sample'])
-        labels.append(f"{entry['id']}  {entry['name']}")
+        labels.append(entry['name'])
     board(images, folder / 'recommendations.jpg', labels)
     write_json(folder / 'recommendations.json', data)
     invalidate(session)
@@ -359,8 +362,8 @@ def recommend(session_id, file):
     save_session(folder, session)
     return {'session': session_id, 'stage': session['stage'], **data,
             'recommended_samples': relative(folder / 'recommendations.jpg'),
-            'all_sample_sheets': [f'docs/effect-gallery/effects-{i}.jpg' for i in range(1, 7)],
-            'next': 'Show the recommended dummy samples and all six sample sheets. Ask the user to choose an image number.'}
+            'all_samples': (effects_root() / 'assets/preview.jpg').relative_to(STUDIO).as_posix(),
+            'next': 'Show the recommended samples and the full contact sheet. Ask the user to choose effects by name.'}
 
 
 def choose(session_id, effect_id):
@@ -371,7 +374,7 @@ def choose(session_id, effect_id):
     ids = [key.strip().lower() for key in str(effect_id).split(',')]
     entries = catalogue()
     if len(ids) != len(set(ids)) or any(key not in entries for key in ids):
-        raise ValueError('Choose distinct catalogue numbers from 1 to 51, B1 to B3 or TR ids; separate multiple choices with commas.')
+        raise ValueError('Choose distinct effect names from the catalogue, such as punch-in or map-route; separate several with commas.')
     selected = [entries[key] for key in ids]
     invalidate(session)
     session['chosen_id'] = ids[0]  # Preserve the original single-choice session field.
@@ -386,7 +389,9 @@ def validated_plan(session, data):
     entries = catalogue()
     lighting_only = session.get('mode') == 'lighting'
     selected = [] if lighting_only else session.get('chosen_ids', [session['chosen_id']])
-    remaining = [(entries[key]['config']['fx'], entries[key]['config'].get('look')) for key in selected]
+    if any(key not in entries for key in selected):
+        raise ValueError('This session was planned with the earlier effects. Recommend and choose effects again.')
+    remaining = list(selected)
     rows = data.get('effects') if isinstance(data, dict) else None
     if lighting_only and (not isinstance(data, dict) or set(data) - {'lighting', 'effects'} or not data.get('lighting')):
         raise ValueError('A lighting-only session needs only an active lighting preset and an empty effects list.')
@@ -395,29 +400,26 @@ def validated_plan(session, data):
     info = read_json(STUDIO / session['analysis'])
     normalized = []
     for row in rows:
-        effect = dict(row)
-        # The canonical fx and look distinguish bonus cards from base effects.
-        if effect.get('fx') == 'glitter-spotlight':
-            effect['fx'], effect['look'] = 'spotlight', 'sparkle'
-        identity = (effect.get('fx'), effect.get('look'))
-        if identity not in remaining:
-            raise ValueError('The plan must match the chosen images, including bonus looks, without duplicates.')
-        remaining.remove(identity)
+        effect = dict(row) if isinstance(row, dict) else {}
+        name = effect.get('effect')
+        if name not in remaining:
+            raise ValueError('The plan must contain each chosen effect exactly once, as {"effect": name, "start", "end", ...options}.')
+        remaining.remove(name)
         start, end = float(effect['start']), float(effect['end'])
         if not all(math.isfinite(x) for x in (start, end)) or not 0 <= start < end <= info['duration']:
             raise ValueError('Effect timing must be inside the selected video.')
         if end - start < 1 / info['fps']:
             raise ValueError('The effect must last at least one video frame.')
         effect['start'], effect['end'] = start, end
-        for key in ('text', 'lines', 'name', 'handle', 'title', 'label', 'images'):
-            if key in effect and not isinstance(effect[key], str):
-                raise ValueError(f'{key} must be text.')
-        if 'images' in effect:
-            assets = Path(effect['images'])
-            assets = assets if assets.is_absolute() else STUDIO / assets
-            if not assets.is_dir():
-                raise ValueError('The selected screenshot folder does not exist.')
-            effect['images'] = relative(assets) if assets.resolve().is_relative_to(STUDIO.resolve()) else str(assets.resolve())
+        options = {k: v for k, v in effect.items() if k not in ('effect', 'start', 'end')}
+        check_options(name, options, entries)
+        for key in MEDIA_OPTIONS:   # project files are stored relative to the studio
+            value = options.get(key)
+            if isinstance(value, str) and value:
+                path = Path(value) if Path(value).is_absolute() else STUDIO / value
+                if not path.is_file():
+                    raise ValueError(f'{name}: the {key} file {value} does not exist.')
+                effect[key] = relative(path) if path.resolve().is_relative_to(STUDIO.resolve()) else str(path.resolve())
         normalized.append(effect)
     result={'effects': normalized}
     if 'lighting' in data:
@@ -442,10 +444,13 @@ def preview_times(plan, info):
 
 
 def engine_plan(plan):
-    data = expand_lighting(json.loads(json.dumps(plan)))
+    """The reviewed plan with project files as absolute paths, as the engine reads it."""
+    data = json.loads(json.dumps(plan))
     for effect in data['effects']:
-        if 'images' in effect and not Path(effect['images']).is_absolute():
-            effect['images'] = str((STUDIO / effect['images']).resolve())
+        for key in MEDIA_OPTIONS:
+            value = effect.get(key)
+            if isinstance(value, str) and value and not Path(value).is_absolute():
+                effect[key] = str((STUDIO / value).resolve())
     return data
 
 
@@ -454,17 +459,11 @@ def fingerprint(session):
     plan = validated_plan(session, read_json(STUDIO / session['plan']))
     assets = []
     for effect in engine_plan(plan)['effects']:
-        if effect.get('images'):
-            for path in sorted(Path(effect['images']).iterdir()):
-                if path.is_file() and path.suffix.lower() in IMAGE_TYPES | VIDEO_TYPES:
-                    assets.append([path.name, digest(path)])
+        for key in MEDIA_OPTIONS:
+            if effect.get(key):
+                assets.append([key, digest(Path(effect[key]))])
     result = {'source': digest(source), 'plan': plan, 'assets': assets,
-            'engine': digest(effects_root() / 'scripts/fx.py'),
-            'text_engine': digest(effects_root() / 'scripts/text_layers.py'),
-            'text_font': digest(effects_root()/'fonts/Inter.ttf') if plan.get('text_layers') else None,
-            'width': session['width']}
-    if plan.get('lighting'):
-        result['lighting_engine'] = digest(effects_root() / 'scripts/studio_lighting.py')
+            'engine': engine_digest(), 'width': session['width']}
     return result
 
 
@@ -501,12 +500,10 @@ def preview(session_id, file, width=1080):
     info = read_json(STUDIO / session['analysis'])
     times = preview_times(plan, info)
     comparison = output / 'comparison.mp4' if session.get('mode') == 'lighting' else None
-    run([runtime(), effects_root() / 'scripts/fx.py', '--plan', output / 'engine-plan.json',
-         source, output / 'frame.png', '--still', ','.join(str(t) for t in times), '--width', width,
-         *(['--comparison', comparison] if comparison else [])],
+    run(still_command(runtime(), output / 'engine-plan.json', source, output / 'frame.png', times, width, comparison),
         output / 'preview.log')
-    frames = sorted(output.glob('frame*.png'), key=lambda p: float(p.stem.partition('_')[2] or 0))
-    if len(frames) != len(times):
+    frames = still_files(output / 'frame.png', times)
+    if not all(p.is_file() for p in frames):
         raise ValueError('The renderer did not create all requested preview frames. Inspect preview.log.')
     board(frames, output / 'overview.jpg', [f'{t:.2f} seconds' for t in times])
     session['preview'] = {'frames': [relative(p) for p in frames], 'times': times,
@@ -570,8 +567,8 @@ def render(session_id):
         raise ValueError('An unverified output already exists. Move it aside before retrying.')
     if session.get('render') != relative(destination):
         write_json(output / 'engine-plan.json', engine_plan(plan))
-        run([runtime(), effects_root() / 'scripts/fx.py', '--plan', output / 'engine-plan.json', source,
-             destination, '--width', session['width']], output / 'render.log')
+        run(render_command(runtime(), output / 'engine-plan.json', source, destination, session['width']),
+            output / 'render.log')
     result = probe(destination)
     original = read_json(STUDIO / session['analysis'])
     if original['has_audio'] and not result['has_audio']:

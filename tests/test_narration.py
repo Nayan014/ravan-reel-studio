@@ -114,7 +114,7 @@ class NarrationExports(unittest.TestCase):
                 narration.select(rw,"audio-test",scene,"B",result["audition"])
             plan=rw.read_json(folder/"plan.json")
             for shot in plan["shots"]:
-                shot["vibha"]={"status":"none","effects":[]}
+                shot["effects"]={"status":"none","effects":[]}
                 if shot.get("narration"):
                     self.assertEqual(shot["narration"]["voice"], "am_michael")
                     self.assertEqual(shot["say"], " ".join(w["text"] for w in shot["words"]))
