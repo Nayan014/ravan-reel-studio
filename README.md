@@ -30,6 +30,9 @@ Editing a talking-head reel means scripting, cutting, picking effects, checking 
 - **Safe areas**: captions, headlines and cards stay clear of Instagram Reels, YouTube Shorts and TikTok overlays.
 - **Local audio**: CC0 music and sound effects, plus optional local Kokoro narration.
 
+<p align="center"><img src="docs/images/effects-highlights.jpg" width="720" alt="Eight effects on one talking-head clip: word-behind, kinetic-title, stat-counter, logo-wall, punch-in, cutout-pop, pip-shrink and map-route"></p>
+<p align="center"><sub>8 of the 43 effects, rendered by the engine on a real recording. Text and figures are sample copy.</sub></p>
+
 ## 🏗️ How it works
 
 ```mermaid
@@ -79,7 +82,7 @@ npm run dashboard
 
 ![Review page with feedback fields beneath individual preview frames](docs/images/review.jpg)
 
-The contact sheet of every effect is `.agents/skills/effects/assets/preview.jpg` once the AI skills are mounted. Each effect's preview is listed in `.agents/skills/effects/references/catalogue.json`.
+Once the AI skills are mounted, `/wf-gallery` shows every effect. The contact sheet is `.agents/skills/effects/assets/preview.jpg`, and each effect's own preview is listed in `.agents/skills/effects/references/catalogue.json`.
 
 </details>
 
