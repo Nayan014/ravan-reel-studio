@@ -21,7 +21,7 @@ export const PLATFORMS = {
     id: 'universal',
     name: 'Universal Safe Area',
     shortName: 'Universal',
-    badge: 'Cross-Platform',
+    badge: 'All',
     accentColor: '#10b981',
     description: 'Guaranteed safe on Instagram Reels, TikTok, and YouTube Shorts.',
     top: 290,
@@ -34,7 +34,7 @@ export const PLATFORMS = {
     id: 'instagram',
     name: 'Instagram Reels',
     shortName: 'Instagram',
-    badge: 'IG Reels',
+    badge: 'IG',
     accentColor: '#e1306c',
     description: 'Optimized for Instagram: protects top audio bar, right engagement rail, and bottom handle/captions.',
     top: 220,
@@ -73,7 +73,7 @@ export const PLATFORMS = {
     id: 'off',
     name: 'Off (Clean View)',
     shortName: 'Off',
-    badge: 'Raw Frame',
+    badge: 'Off',
     accentColor: '#94a3b8',
     description: 'Displays the raw frame without overlays or simulated UI.',
     top: 0,
@@ -297,7 +297,7 @@ export function renderSafeAreaGuides(platform = 'universal', showGuides = true, 
 
   const profileGridHtml = (showProfileGrid && sa.profileGridTopPct) ? `
     <div class="safe-profile-grid-crop" data-style="top:${sa.profileGridTopPct}%;height:${sa.profileGridHeightPct}%" title="Instagram 1:1 Profile Grid Crop (Center Square)">
-      <span class="safe-grid-label">1:1 Profile Grid Center Crop</span>
+      <span class="safe-grid-label">1:1 Grid</span>
     </div>
   ` : '';
 
@@ -305,19 +305,19 @@ export function renderSafeAreaGuides(platform = 'universal', showGuides = true, 
     <div class="safe-guides-layer" data-style="--safe-color:${spec.accentColor}" aria-hidden="true">
       <!-- Top restricted zone -->
       <div class="safe-danger-zone top-zone" data-style="height:${sa.topPct}%">
-        <span class="zone-label">⚠️ Top UI Danger Zone (${sa.topPx}px)</span>
+        <span class="zone-label">Top ${sa.topPx}px</span>
       </div>
       <!-- Bottom restricted zone -->
       <div class="safe-danger-zone bottom-zone" data-style="height:${sa.bottomPct}%">
-        <span class="zone-label">⚠️ Bottom UI Danger Zone (${sa.bottomPx}px)</span>
+        <span class="zone-label">Bottom ${sa.bottomPx}px</span>
       </div>
       <!-- Right action rail restricted zone -->
       <div class="safe-danger-zone right-zone" data-style="top:${sa.topPct}%;bottom:${sa.bottomPct}%;width:${sa.rightPct}%">
-        <span class="zone-label vertical">⚠️ Action Rail (${sa.rightPx}px)</span>
+        <span class="zone-label vertical">Rail ${sa.rightPx}px</span>
       </div>
       <!-- Safe Content Box -->
       <div class="safe-content-box" data-style="top:${sa.topPct}%;bottom:${sa.bottomPct}%;left:${sa.leftPct}%;right:${sa.rightPct}%">
-        <span class="safe-box-tag">${spec.shortName} Safe Area (${sa.safeWidthPx}×${sa.safeHeightPx}px)</span>
+        <span class="safe-box-tag">${spec.shortName} (${sa.safeWidthPx}×${sa.safeHeightPx})</span>
         <div class="corner-bracket tl"></div>
         <div class="corner-bracket tr"></div>
         <div class="corner-bracket bl"></div>
@@ -339,9 +339,14 @@ export function renderSafeAreaToolbar(currentPlatform = 'universal', options = {
   }).join('');
 
   return `
-    <div class="safe-area-toolbar" role="toolbar" aria-label="Safe Area Controls">
+    <div class="safe-area-toolbar" data-platform="${currentPlatform}" role="toolbar" aria-label="Safe Area Controls">
+      <div class="safe-toolbar-head">
+        <span class="safe-toolbar-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> Safe Area</span>
+        <span id="safe-status-pill" class="safe-status-pill ${currentPlatform !== 'off' ? 'active' : ''}">
+          ${currentPlatform === 'off' ? 'Off' : (PLATFORMS[currentPlatform]?.shortName || 'Universal')}
+        </span>
+      </div>
       <div class="safe-toolbar-group platforms-group">
-        <span class="safe-toolbar-label"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> Safe Area:</span>
         <div class="safe-btn-cluster">${platformButtons}</div>
       </div>
       <div class="safe-toolbar-group toggles-group">
@@ -351,17 +356,12 @@ export function renderSafeAreaToolbar(currentPlatform = 'universal', options = {
         </label>
         <label class="safe-toggle-item" title="Simulate realistic native platform UI elements">
           <input type="checkbox" id="safe-toggle-ui" ${showSimUi ? 'checked' : ''}>
-          <span>Simulate UI</span>
+          <span>Mock UI</span>
         </label>
         <label class="safe-toggle-item" title="Show Instagram 1:1 Profile Feed crop box">
           <input type="checkbox" id="safe-toggle-grid" ${showProfileGrid ? 'checked' : ''}>
-          <span>1:1 Grid</span>
+          <span>1:1</span>
         </label>
-      </div>
-      <div class="safe-toolbar-info">
-        <span id="safe-status-pill" class="safe-status-pill ${currentPlatform !== 'off' ? 'active' : ''}">
-          ${PLATFORMS[currentPlatform]?.shortName || 'Universal'} Safe Zone
-        </span>
       </div>
     </div>
   `;
