@@ -46,12 +46,12 @@ if (cleanBtn) {
   });
 }
 
-let appSafePlatform = 'universal';
-try { appSafePlatform = localStorage.getItem('studio_safe_platform') || 'universal'; } catch {}
+let appSafePlatform = 'off';
+try { appSafePlatform = localStorage.getItem('studio_safe_platform_v2') || 'off'; } catch {}
 let appShowGuides = true;
 try { appShowGuides = localStorage.getItem('studio_safe_guides') !== 'false'; } catch {}
-let appShowSimUi = true;
-try { appShowSimUi = localStorage.getItem('studio_safe_ui') !== 'false'; } catch {}
+let appShowSimUi = false;
+try { appShowSimUi = localStorage.getItem('studio_safe_ui_v2') === 'true'; } catch {}
 let appShowProfileGrid = false;
 try { appShowProfileGrid = localStorage.getItem('studio_safe_grid') === 'true'; } catch {}
 
@@ -211,17 +211,17 @@ function mediaPanel(p) {
   }) : '';
   const overlays = isPortrait && current ? `
     ${renderSafeAreaGuides(appSafePlatform, appShowGuides, appShowProfileGrid)}
-    ${renderSimulatedUI(appSafePlatform, p.channel || 'Techno Ravan')}
+    ${appShowSimUi ? renderSimulatedUI(appSafePlatform, p.channel || 'Techno Ravan') : ''}
   ` : '';
   return `<section class="panel media-panel">
     <div class="panel-title"><h2>${libraryKind(p) === 'reels' ? 'Reel preview' : 'Video preview'}</h2></div>
-    ${safeToolbar}
     ${current ? `<div class="video-wrap" data-safe-container="video">
       <video id="reel-video" aria-label="${escape(p.title)}" controls playsinline preload="metadata"${preview ? ` poster="${escape(preview)}"` : ''} src="${escape(current.url)}"></video>
       ${overlays}
     </div>
+      ${safeToolbar}
       <div class="media-footer"><span class="media-specs" id="video-specs"></span>${picker || `<span class="media-filename">${escape(current.name.split('/').pop())}</span>`}
-        ${revealButton(current, 'Show in folder', {id: 'video-reveal'})}</div>` : empty('No exported video yet.')}
+        ${revealButton(current, 'Show in folder', {id: 'video-reveal'})}</div>` : `${safeToolbar}${empty('No exported video yet.')}`}
   </section>`;
 }
 
@@ -429,7 +429,7 @@ function content(p, tab) {
     return `<section class="panel">
       <div class="panel-title">
         <div><h2>Previews</h2></div>
-        ${p.kind === 'ai-reels' ? '' : '<button data-review="frames">Review & approve frames ↗</button>'}
+        ${p.kind === 'ai-reels' || !p.previews.length ? '' : '<button data-review="frames">Review & approve frames ↗</button>'}
       </div>
       ${safeToolbar}
       ${p.previews.length ? `<div class="frame-grid">${p.previews.map(f => `
@@ -439,7 +439,7 @@ function content(p, tab) {
               <img loading="lazy" class="${isPortrait ? 'preview-img' : ''}" src="${escape(f.url)}" alt="${escape(f.name)}">
             </a>
             ${isPortrait ? renderSafeAreaGuides(appSafePlatform, appShowGuides, appShowProfileGrid) : ''}
-            ${isPortrait ? renderSimulatedUI(appSafePlatform, p.channel || 'Techno Ravan') : ''}
+            ${isPortrait && appShowSimUi ? renderSimulatedUI(appSafePlatform, p.channel || 'Techno Ravan') : ''}
           </div>
           <figcaption>${escape(f.name)} <a href="${escape(download(f))}" download aria-label="Download ${escape(f.name)}">↓</a></figcaption>
         </figure>`).join('')}</div>` : empty('No preview frames yet. Generate them in your AI chat before approving an export.')}
@@ -557,7 +557,7 @@ function renderProject(p, tab) {
       const plat = e.currentTarget.dataset.platform;
       if (!plat) return;
       appSafePlatform = plat;
-      try { localStorage.setItem('studio_safe_platform', plat); } catch {}
+      try { localStorage.setItem('studio_safe_platform_v2', plat); } catch {}
       signature = '';
       render();
     });
@@ -573,7 +573,7 @@ function renderProject(p, tab) {
   document.querySelectorAll('#safe-toggle-ui').forEach(input => {
     input.addEventListener('change', e => {
       appShowSimUi = e.target.checked;
-      try { localStorage.setItem('studio_safe_ui', String(appShowSimUi)); } catch {}
+      try { localStorage.setItem('studio_safe_ui_v2', String(appShowSimUi)); } catch {}
       signature = '';
       render();
     });

@@ -11,7 +11,11 @@ export const skillDir = (root, name) => join(root, SKILLS_MOUNT, name);
 // Real folder of the mounted effects package, or null while the brain is not mounted.
 export function effectsDir(root) {
   const dir = skillDir(root, 'effects');
-  return existsSync(join(dir, 'SKILL.md')) ? realpathSync(dir) : null;
+  try {
+    return existsSync(join(dir, 'SKILL.md')) ? realpathSync(dir) : null;
+  } catch {
+    return null;
+  }
 }
 
 export const effectsPython = root =>

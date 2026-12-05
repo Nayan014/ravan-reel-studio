@@ -23,8 +23,17 @@ Never use an em dash (Unicode U+2014) in authored posting copy, including titles
 
 Avoid stock AI-style phrasing, inflated claims, forced punchlines, repetitive sentence patterns and generic engagement bait. Do not use canned openings such as "In today's fast-paced world", "unlock the power", "game changer" or "This isn't about X. It's about Y." Keep enthusiasm proportional to what the creator actually says. Do not invent results, metrics, links or promises.
 
-### Strict Brevity (No Walls of Text)
-Most viewers and readers scroll quickly and will skip large walls of text. Keep all platform copy concise, high-signal, and easy to skim. Deliver the core value and primary takeaway upfront. For LinkedIn, keep total post length compact (under 150 words) with short 1-2 sentence paragraphs and concise bullets rather than long essays. For Instagram, keep context to 1-2 sentences.
+### Strict Brevity & Platform Restrictions (No Walls of Text)
+Most viewers and readers scroll quickly and will skip large walls of text. Keep all platform copy concise, high-signal, and easy to skim, and strictly respect each platform's character and hashtag restrictions:
+
+| Platform | Char Limit | Visible Before Fold | Hashtag Limit (Hard Cap) | Recommended Hashtags |
+| --- | --- | --- | --- | --- |
+| **Instagram** | 2,200 chars | ~125 chars (1-2 lines) | **5 max** (caption + comments combined) | **2-3** niche tags (never > 5) |
+| **YouTube** | Title 100 / Desc 5,000 | Shorts title <= 60 / Desc ~100-125 | **60 max** (> 60 all hashtags ignored; top 3 shown above title) | **3-4** for Shorts (`#Shorts` + 2-3 niche), **3-5** for Long-Form |
+| **TikTok** | 2,200 API / 4,000 native | ~80-100 chars | **5 max** safe/indexed cap | **2-3** (max 5; avoid `#fyp`/`#viral`) |
+| **LinkedIn** | 3,000 chars | ~140 mobile / ~210 desktop | No hard cap (excess triggers spam throttle) | **3-5** professional tags at end |
+
+Deliver the core value and primary takeaway upfront before the fold on every platform. For LinkedIn, keep total post length compact (under 150 words) with short 1-2 sentence paragraphs and concise bullets rather than long essays. For Instagram, keep context to 1-2 sentences and strictly **<= 5 hashtags**.
 
 ### Search Engine Optimization (SEO)
 Structure copy for discovery across YouTube search, Google, LinkedIn search, Instagram Explore, and TikTok search:
